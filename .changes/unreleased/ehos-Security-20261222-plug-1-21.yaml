@@ -1,7 +1,0 @@
-project: ehos
-kind: Security
-body: EHOS uses Plug 1.21.0, which keeps a file that a person uploads in a temporary directory that other local users cannot read (EEF-CVE-2026-155471).
-time: 2026-12-22T13:00:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2776

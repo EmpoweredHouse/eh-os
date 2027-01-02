@@ -4,7 +4,7 @@
 
 **Maturity:** [Building](../../plans/licensing.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md), [D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md), [D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md), [D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md), [D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)
+**Records:** [D-20](../../ADR.md#d-20), [D-212](../../adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md), [D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md), [D-248](../../adr/0248-the-enterprise-key-and-both-standby-keys-are-kept-in-1password-the-enterprise-key-in-one-vault-and-the-standbys-in-another.md), [D-249](../../adr/0249-the-report-carries-the-digest-and-the-commit-of-the-image-ehos-runs-and-the-license-server-flags-a-build-no-release-has-for-staff-and-never-refuses.md), [D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md), [D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md), [D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md), [D-265](../../adr/0265-who-administers-ehos-day-to-day-decides-what-is-a-service-a-community-feature-stays-as-released-and-a-contribution-is-licensed-to-empoweredhouse-alone.md), [D-269](../../adr/0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md), [D-270](../../adr/0270-the-console-tells-an-administrator-of-a-newer-ehos-from-the-license-server-s-answer-to-a-report-and-the-installation-reads-no-other-source.md)
 
 <!-- /generated -->
 
@@ -19,13 +19,19 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
 
 - **One build.** Community and Enterprise are the same image. An Enterprise feature is code that
   answers that it is off until a license names it; there is no fork and no separate repository.
-- **The line.** Community has no limit on the number of applications or repositories and never
-  loses a feature it holds. Enterprise adds what an organization needs over what one team needs:
-  the reasoning across applications that [D-20](../../ADR.md#d-20) draws, and areas whose own
-  records draw their line. When an Enterprise license lapses, a feature keeps what narrows and
-  protects access and stops what widens it.
+- **The line.** Community has no license limit on the number of applications or repositories. A
+  feature in a release of Community stays there as it was released, unless EmpoweredHouse removes it
+  from every edition for a technical or security reason. Enterprise adds what an organization needs
+  over what one team needs: the reasoning across applications that [D-20](../../ADR.md#d-20) draws,
+  and areas whose own records draw their line. When an Enterprise license lapses, a feature keeps
+  what narrows and protects access and stops what widens it.
 - **The licenses.** A Community license registers an installation, is bound to its identifier and
   never ends. An Enterprise license lies over it for the period bought and names its features.
+  By default it names every Enterprise feature. The license server signs each new feature into it
+  at the next answer to a report. A company gets a feature that EHOS adds when it runs the release
+  that has it. A license with chosen features is the exception, and a license that allows
+  no report names the features of the day it was signed
+  ([D-269](../../adr/0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md)).
   Both are checked by the governance plane with no network call, against public keys each release
   carries, so an outage at EmpoweredHouse stops nothing.
 - **Registration and Enterprise requests.** An administrator registers from the console or
@@ -41,6 +47,12 @@ forbids removing the check that keeps a feature off ([D-211](../../adr/0211-eh-o
   Enterprise request is open, and for the hour after an administrator opens the page to ask, so the
   request's state and its license show in the console with no click. An administrator of the platform can cut the report to its minimum and sees the body
   sent. An unregistered installation sends nothing.
+- **News of a newer EHOS.** The answer to a report also names the newest release of EHOS that
+  EmpoweredHouse did not withdraw, or says that the license server does not know it. The console tells an administrator, and gives the date of the news.
+  The governance plane asks no other source, so it reaches no new host. The console also links the
+  list of releases, in every installation. The news changes nothing that the
+  installation does: a person upgrades it
+  ([D-270](../../adr/0270-the-console-tells-an-administrator-of-a-newer-ehos-from-the-license-server-s-answer-to-a-report-and-the-installation-reads-no-other-source.md)).
 - **The signing keys.** Five keys sign licenses ([D-254](../../adr/0254-enterprise-licenses-are-signed-online-by-a-key-that-signs-no-license-without-reports-and-none-past-15-months-and-a-closed-network-key-stays-offline.md)).
   Each key has a role, and a mark that says if the license server may hold it. The Community key
   and the Enterprise key are made in Google Cloud KMS, as software keys, and never leave it
@@ -87,41 +99,59 @@ Where it falls short of the target:
 - **Earlier releases still trust D-236's keys.** This release carries D-254's five keys and
   lists D-236's four keys as revoked (`priv/licensing/keys.json`, held by
   `test/ehos/licensing/keys_test.exs`). An installation that upgrades refuses every license that
-  D-236's keys signed, and registers again from its License page. The license server signs
-  Enterprise licenses with the new Enterprise key only once the plan
-  [Enterprise licenses signed online](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-20-enterprise-licenses-signed-online.md)
-  deploys it. The releases before this one, today 0.44.0 and 0.45.0, still trust D-236's
+  D-236's keys signed, and registers again from its License page.
+  The releases before this one, today 0.44.0 and 0.45.0, still trust D-236's
   Enterprise key and its standby with no limit
   ([D-236](../../adr/0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md)).
   They accept from either an Enterprise license with no report, for any period. This risk ends
   when the founders delete D-236's keys.
-- **The license server signs through KMS only once production switches.** This release carries
-  the Community key and the Enterprise key made in Google Cloud KMS, in place of two keys made on
-  a laptop that no release carried. The license server signs with them once its production reads
-  them, in the last phase of the plan
-  [The online keys in Google Cloud KMS](https://github.com/EmpoweredHouse/ehos_license/blob/main/docs/plans/2026-12-21-online-keys-in-cloud-kms.md)
-  ([D-255](../../adr/0255-the-community-and-enterprise-keys-are-generated-in-google-cloud-kms-and-the-license-server-signs-through-it-with-a-service-account-key-fenced-to-the-installation-s-network.md)).
-  Until then it signs with seeds that this release does not trust, so a release of
-  this build registers no installation and delivers no license until production signs through
-  KMS. The laptop keys' seeds, in 1Password until that last phase deletes them, still sign for
-  the one image of `main` that carried those keys.
-- **No installation has registered yet.** The license server answers and the chart names it by
-  default. The run that registers a real installation and gives it a Community and an Enterprise
-  license is the last phase of the [licensing plan](../../plans/licensing.md). Until an
+- **One installation has registered.** EmpoweredHouse's own installation, on EHOS 0.46.0, has a
+  Community and an Enterprise license, both signed through KMS
+  ([#2616](https://github.com/EmpoweredHouse/eh-os/issues/2616),
+  [ehos_license#81](https://github.com/EmpoweredHouse/ehos_license/pull/81)). The same run on a second
+  installation is the last phase of the [licensing plan](../../plans/licensing.md)
+  ([#2665](https://github.com/EmpoweredHouse/eh-os/issues/2665)). Until an
   installation registers, it learns of a revocation only with a release.
-- **No installation asks for Enterprise yet.** The governance plane signs the token of the
-  license server's page for the License page and EHOS's API, and keeps the state that each answer
-  to a report brings, tested against the protocol's examples. The license server's page that takes
-  the request is merged and not yet deployed, and `ehosctl` still calls the route EHOS had before
-  ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)). A release of EHOS
-  from before the page cannot ask
+- **Not every version can ask for Enterprise.** A release of EHOS from before the license server's
+  page cannot ask
   ([D-251](../../adr/0251-an-installation-registers-on-a-page-with-no-account-under-a-company-name-it-declares-and-asks-for-enterprise-with-a-request-it-signs.md)).
-- **No Enterprise feature exists yet**, so nothing is withheld. The release trusts
+  `ehosctl` 0.74.0 still calls the route that EHOS had before the page. A later release prints the
+  address of the page ([ehos-tools#1718](https://github.com/EmpoweredHouse/ehos-tools/issues/1718)).
+- **One Enterprise feature exists**: the requirement of a second factor of everyone
+  ([a second factor](../authority/second-factor.md)). A lapse leaves it in force for the people it
+  covered then, and it covers nobody who joins later until a new license. The release trusts
   EmpoweredHouse's keys (`priv/licensing/keys.json`, held by `test/ehos/licensing/keys_test.exs`).
-- **Nothing yet says that a feature needs Enterprise.** The list of features, the one way a
-  feature asks and the generated list of places are built, and the list is empty
-  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The refusal, the off state in the console and the warnings before an
-  Enterprise license ends are decided, not built, in the
+- **A license for every Enterprise feature is not issued yet.** The license server issues a
+  license with the features an issuer types, and changes them only by a revocation and a new
+  license ([ehos_license#138](https://github.com/EmpoweredHouse/ehos_license/issues/138)).
+  An installation keeps a license that the server signs again with more names, with every claim
+  of its row taken from the new token. It refuses a token of a license it holds that an answer
+  brings with fewer features, since that token is the answer to an earlier report.
+- **The console does not tell of a newer EHOS yet.** The license server's answer names no release.
+  The console only links the list of releases, so a person must open it to see a newer one
+  ([#3070](https://github.com/EmpoweredHouse/eh-os/issues/3070)).
+- **A feature says that it needs Enterprise** in the list of features, which names one
+  ([D-247](../../adr/0247-an-enterprise-feature-that-is-off-shows-why-is-refused-as-enterprise-required-and-everyone-is-warned-30-days-before-it-turns-off.md)). The one way a feature asks, `Ehos.Licensing.require/2`, and
+  the generated list of places are built. So are the state of a feature that is off, with its
+  date, and the refusal `enterprise_required` in EHOS's API
+  ([#2907](https://github.com/EmpoweredHouse/eh-os/issues/2907)). The installation stores when
+  each Enterprise license it held ended, so a lapse keeps its date after the license is gone.
+  The database traces each change of the stored licenses, their revocations and these ends, since
+  the end decides whom a required second factor covers. EHOS records each write of them that no
+  person makes as its own decision ([D-266](../../adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)).
+  For `require/2`, memory that says a feature is on counts for an hour after the node last read
+  the stored version of the licenses; after that, the node reads the version again before it
+  answers. `Ehos.Licensing.enabled?/1`, which only shows whether a feature is on, has no such
+  limit. The warnings before an Enterprise license ends are built
+  ([#2924](https://github.com/EmpoweredHouse/eh-os/issues/2924)). A banner shows on every page
+  of the console from 30 days before the end until 30 days after it. Mail goes to each person
+  who may install a license, once for each threshold, under a database lock; a delivery that
+  fails, or that a stopped node did not mark as sent, is tried again. EHOS's API
+  adds the day to each answer to a person, and `ehosctl` says it once a day. The off state in the
+  console is built too: a card of a feature that is off says why in the refusal's words, and
+  stops its controls that add something but not those that remove
+  ([#2923](https://github.com/EmpoweredHouse/eh-os/issues/2923)). No page uses it yet, since no
+  feature exists. Both are parts of the
   [plan for Enterprise features that are off](../../plans/enterprise-features-off.md).
 
 ## What it will not protect against

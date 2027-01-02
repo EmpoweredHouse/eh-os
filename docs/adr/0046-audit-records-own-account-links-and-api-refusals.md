@@ -133,6 +133,10 @@ the ids it names are looked up**.
   *Amended on 11 December 2026 ([#2306](https://github.com/EmpoweredHouse/eh-os/issues/2306)):*
   the socket decodes a message of more than 250,000 bytes with a heap of at most 32 MB, and closes
   when the decode needs more.
+  *Amended on 22 December 2026 ([#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799)):*
+  EHOS answers a long-poll request past 512 KiB, or one that does not say its length, 413 before it
+  reads the body, by wrapping the endpoint. The bound is two of the WebSocket's largest messages,
+  because the browser joins the messages that a page sends at once into one request.
 - A refused magic link is recorded by `EhosWeb.PersonAuth.refused_link/1`, which both the
   confirmation page's mount and the session controller call. A refused link redirects from the
   page's first mount, so a link opened once is one row.
@@ -186,6 +190,9 @@ the ids it names are looked up**.
   made; nothing finds one that was never made.
 - Bad, because the long-poll fallback still reads up to 8 MB a request. Dropping it would leave a
   browser whose websocket is blocked without a console.
+  *Amended on 22 December 2026 ([#2799](https://github.com/EmpoweredHouse/eh-os/issues/2799)):*
+  a request is at most 512 KiB now. 64 requests of 8 MB that never ended had stopped a governance
+  container with the chart's memory limit.
 - Bad, because `api.call` and `manifest.review` are refused-only, as `page.open` is, so the record
   does not count the calls and reviews allowed. The decision each leads to is recorded.
 - Bad, for an API client: a disabled person's credential is now refused as `disabled`, not

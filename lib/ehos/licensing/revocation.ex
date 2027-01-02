@@ -1,8 +1,10 @@
 defmodule Ehos.Licensing.Revocation do
   @moduledoc """
-  A signing key or a license revoked after the release was built (D-212): `kind` is `kid` or
+  A signing key or a license revoked after the release was built (D-212), or revoked by the
+  release and covering a stored license when a node first found it (D-247): `kind` is `kid` or
   `jti`, and `exp` the end of a revoked EE license, a day after which its row may go. A key and a
-  CE license stay revoked for good.
+  CE license stay revoked for good. `inserted_at` is when the installation learned of it, which
+  ends what the license turned on.
   """
 
   use Ecto.Schema

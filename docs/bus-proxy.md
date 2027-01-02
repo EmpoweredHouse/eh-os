@@ -237,11 +237,11 @@ durable consumer. NATS takes a user of a limited size, so the operator limits wh
 A name takes its length and 3 bytes more. For example, one version can publish about 90 names of
 240 characters, or many more short names.
 
-If a version holds more than one version can, the operator does not apply it. The version in force
+If a version holds more than one version can, the operator does not apply it. A version that runs now
 keeps running, and its proxy keeps what it holds. The deployment shows the reason `EventsTooMany`
 and the sizes. Publish or subscribe to fewer events, or give them shorter names, and deploy again.
 
-While the operator refuses a version, it keeps the proxy of the version in force. It issues the
+While the operator refuses a version, it keeps the proxy of the version that runs now. It issues the
 NATS user of that proxy again before the user expires. If only the pods of the last available
 version run, the user holds the names of that version. If that version does not publish or
 subscribe, the operator removes the proxy. Otherwise, and if no version was available,

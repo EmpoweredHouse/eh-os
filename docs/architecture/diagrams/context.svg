@@ -18,7 +18,7 @@
 
   <rect class="zone" x="560" y="72" width="400" height="240" rx="8"/>
   <rect class="mask" x="576" y="66" width="218" height="12" rx="2"/>
-  <text class="zlabel" x="580" y="75">EHOS · ONE IMAGE, THREE ROLES · EHOS-SYSTEM</text>
+  <text class="zlabel" x="580" y="75">EHOS · TWO OF ITS EIGHT ROLES · EHOS-SYSTEM</text>
 
   <!-- Connectors (behind nodes) -->
   <line class="arr" x1="376" y1="128" x2="583" y2="128" marker-end="url(#context-arrow)"/>
@@ -113,13 +113,13 @@
 
   <circle class="badge" cx="46" cy="584" r="6"/>
   <text class="badget" x="46" y="587" text-anchor="middle">1</text>
-  <text class="keyt" x="60" y="588">Each application submits its artifact, contracts, ehos.yaml and evidence.</text>
+  <text class="keyt" x="60" y="588">Each application submits its image, manifest and graph documents.</text>
   <circle class="badge" cx="46" cy="608" r="6"/>
   <text class="badget" x="46" y="611" text-anchor="middle">2</text>
   <text class="keyt" x="60" y="612">EHOS gives it an identity, resource bindings and grants.</text>
   <circle class="badge" cx="506" cy="584" r="6"/>
   <text class="badget" x="506" y="587" text-anchor="middle">3</text>
-  <text class="keyt" x="520" y="588">The governance plane writes desired state as three cluster objects.</text>
+  <text class="keyt" x="520" y="588">The governance plane writes desired state as four kinds of object.</text>
   <circle class="badge" cx="506" cy="608" r="6"/>
   <text class="badget" x="506" y="611" text-anchor="middle">4</text>
   <text class="keyt" x="520" y="612">The operator turns them into the cluster's own, which Kubernetes runs.</text>

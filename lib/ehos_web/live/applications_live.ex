@@ -17,6 +17,8 @@ defmodule EhosWeb.ApplicationsLive do
   alias Ehos.Deployments
   alias EhosWeb.ApplicationFacts
   alias EhosWeb.ApplicationLive.Format
+  alias EhosWeb.DocumentChecks
+  alias EhosWeb.Duration
 
   @impl true
   def render(assigns) do
@@ -215,7 +217,7 @@ defmodule EhosWeb.ApplicationsLive do
   end
 
   defp submit(socket, document) do
-    case Applications.submit_file(socket.assigns.current_scope, document) do
+    case counted_submission(socket.assigns.current_scope, document) do
       {:ok, %{application: application} = version, outcome} ->
         {:noreply,
          socket
@@ -226,9 +228,24 @@ defmodule EhosWeb.ApplicationsLive do
       {:error, :forbidden} ->
         {:noreply, assign(socket, :refusals, [refusal(:forbidden)])}
 
+      {:error, retry_after_ms} when is_integer(retry_after_ms) ->
+        # The upload was consumed, so the page has no file to send again.
+        wait = Duration.seconds(div(retry_after_ms, 1000) + 1)
+
+        {:noreply,
+         assign(socket, :refusals, [
+           "EHOS did not read the file. You sent too many files. Choose the file again in #{wait}."
+         ])}
+
       {:error, refusals} ->
         {:noreply, assign(socket, :refusals, refusals)}
     end
+  end
+
+  # #1388: counted with the person's checks, before the document is read.
+  defp counted_submission(scope, document) do
+    with :ok <- DocumentChecks.hit(scope.person.id),
+         do: Applications.submit_file(scope, document)
   end
 
   defp submitted(:created, application, version),

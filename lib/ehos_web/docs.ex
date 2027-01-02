@@ -35,6 +35,15 @@ defmodule EhosWeb.Docs do
   @spec commit_url(String.t() | nil) :: String.t() | nil
   def commit_url(commit), do: if(sha?(commit), do: "#{@repository}/commit/#{commit}")
 
+  @doc """
+  The address of the list of EHOS's releases on GitHub.
+
+      iex> EhosWeb.Docs.releases_url()
+      "https://github.com/EmpoweredHouse/eh-os/releases"
+  """
+  @spec releases_url() :: String.t()
+  def releases_url, do: "#{@repository}/releases"
+
   defp ref(commit), do: if(sha?(commit), do: commit, else: "main")
 
   # A commit as the builds give it, a SHA; anything else names no commit GitHub has.

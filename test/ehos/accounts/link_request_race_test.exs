@@ -57,6 +57,21 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     assert_link_never_signs_in(scope, person)
   end
 
+  # The log-in page asks for a link for anyone's address: a change of password must not wait for
+  # its token, which takes only a key share on the person's row.
+  test "a password change does not wait for a link being asked for", %{person: person} do
+    holder = hold(fn -> {:ok, _} = request_link(person) end)
+
+    assert {:ok, {_changed, _ended}} =
+             Unboxed.run(fn ->
+               Accounts.update_person_password(Scope.for_person(person), %{
+                 password: "a new password of some length"
+               })
+             end)
+
+    commit(holder)
+  end
+
   test "two re-enablings at once re-enable the person once", %{scope: scope, person: person} do
     {:ok, _disabled} = Unboxed.run(fn -> Accounts.disable_person(scope, person) end)
     disabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
@@ -82,37 +97,54 @@ defmodule Ehos.Accounts.LinkRequestRaceTest do
     end)
   end
 
-  # A token's insert takes a key share on the person's row, which the login page's link does too:
-  # the lock these take must not wait for it.
-  test "a re-enabling and a password change do not wait for a token being made", %{
-    scope: scope,
-    person: person
-  } do
-    {:ok, _disabled} = Unboxed.run(fn -> Accounts.disable_person(scope, person) end)
-    disabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
+  # #2823: a session being started holds the person's row as a change of password does, so the
+  # change waits for it and then ends it. Only someone who passed a first factor starts one.
+  test "a password change waits for a session being started, and ends it", %{person: person} do
+    checked = Accounts.authenticated(person, :mailbox)
+    test = self()
 
-    holder = hold(fn -> Accounts.generate_person_session_token(disabled) end)
-
-    enabling =
-      Task.async(fn -> Unboxed.run(fn -> Accounts.enable_person(scope, disabled) end) end)
-
-    assert {:ok, {:ok, _enabled}} = Task.yield(enabling, 2_000)
-    commit(holder)
-
-    enabled = Unboxed.run(fn -> Accounts.get_person!(person.id) end)
-    holder = hold(fn -> Accounts.generate_person_session_token(enabled) end)
-
-    changing =
-      Task.async(fn ->
-        Unboxed.run(fn ->
-          Accounts.update_person_password(Scope.for_person(enabled), %{
-            password: "a new password of some length"
-          })
-        end)
+    holder =
+      hold(fn ->
+        {:ok, token} = Accounts.generate_person_session_token(checked, nil, "magic_link")
+        send(test, {:session, token})
       end)
 
-    assert {:ok, {:ok, _changed}} = Task.yield(changing, 2_000)
+    assert_received {:session, token}
+
+    {changing, backend} =
+      Unboxed.async(fn ->
+        Accounts.update_person_password(Scope.for_person(person), %{
+          password: "a new password of some length"
+        })
+      end)
+
+    await_waiting_on_lock(changing, backend, "transactionid")
     commit(holder)
+
+    assert {:ok, {_changed, [_ended]}} = Task.await(changing)
+    assert Unboxed.run(fn -> Accounts.get_person_by_session_token(token) end) == nil
+  end
+
+  # And a session started after the change committed, from a password checked before it, is
+  # refused.
+  test "a session from a password checked before a change is refused", %{person: person} do
+    checked = Accounts.authenticated(person, :password)
+
+    holder =
+      hold(fn ->
+        {:ok, _changed} =
+          Accounts.update_person_password(Scope.for_person(person), %{
+            password: "a new password of some length"
+          })
+      end)
+
+    {starting, backend} =
+      Unboxed.async(fn -> Accounts.generate_person_session_token(checked, nil, "password") end)
+
+    await_waiting_on_lock(starting, backend, "transactionid")
+    commit(holder)
+
+    assert Task.await(starting) == {:error, :changed}
   end
 
   defp assert_link_never_signs_in(scope, person) do

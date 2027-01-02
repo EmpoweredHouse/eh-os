@@ -2,21 +2,16 @@ defmodule EhosWeb.Router do
   @moduledoc """
   Routes every request of the console, of sign-in's OpenID Connect endpoints and of EHOS's API to
   its controller or LiveView. The console's routes and the authorization endpoint pass `:browser`,
-  and each API scope a pipeline that authenticates the caller, most of them with a rate limit. The
+  and each API scope a pipeline that authenticates the caller, each with a rate limit. The
   well-known documents, the schemas and the OAuth endpoints a client calls (`/oauth/token`,
-  `/revoke`, `/userinfo`) are public, and each authenticates for itself; the token, revocation and
-  discovery endpoints pass only `:loopback_cors`.
+  `/revoke`, `/userinfo`) are public, and each authenticates for itself. What needs no sign-in is
+  counted by the caller's address (`EhosWeb.AnonymousCalls`, D-262).
   """
   use EhosWeb, :router
 
   import EhosWeb.PersonAuth
 
   pipeline :browser do
-    plug :accepts, ["html"]
-    plug :fetch_session
-    plug :fetch_live_flash
-    plug :put_root_layout, html: {EhosWeb.Layouts, :root}
-    plug :protect_from_forgery
     # Only the application's own origin may supply scripts, styles, connections and frames.
     plug :put_secure_browser_headers, %{
       "content-security-policy" =>
@@ -24,7 +19,29 @@ defmodule EhosWeb.Router do
           "base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
     }
 
+    plug :put_root_layout, html: {EhosWeb.Layouts, :root}
+    plug :fetch_session
+    # D-262: a visitor is counted before the CSRF check and before any query, so what fails the
+    # check counts too. Only what draws the refusal's page comes before it.
+    plug EhosWeb.Plugs.AnonymousCalls, :pages
+    plug :accepts, ["html"]
+    plug :fetch_live_flash
+    plug :protect_from_forgery
     plug :fetch_current_scope_for_person
+  end
+
+  # D-262: the forms that ask EHOS to mail a link, after `:browser`, which counts them as pages.
+  pipeline :mails_link do
+    plug EhosWeb.Plugs.AnonymousCalls, :mail
+  end
+
+  # D-262: the public documents a program reads.
+  pipeline :keys do
+    plug EhosWeb.Plugs.AnonymousCalls, :keys
+  end
+
+  pipeline :schemas do
+    plug EhosWeb.Plugs.AnonymousCalls, :schemas
   end
 
   pipeline :api do
@@ -48,9 +65,11 @@ defmodule EhosWeb.Router do
   end
 
   # D-33: the public keys applications verify credentials with, and D-44: the issuer document
-  # beside them. Public, and in no pipeline: a verifier fetches them without a session or a
-  # credential, whatever it accepts.
+  # beside them. Public: a verifier fetches them without a session or a credential, whatever it
+  # accepts.
   scope "/.well-known", EhosWeb do
+    pipe_through :keys
+
     get "/jwks.json", JWKSController, :show
     get "/ehos-issuer", IssuerController, :show
   end
@@ -63,7 +82,7 @@ defmodule EhosWeb.Router do
   end
 
   scope "/.well-known", EhosWeb do
-    pipe_through :loopback_cors
+    pipe_through [:loopback_cors, :keys]
 
     # D-64: OpenID Connect discovery, beside D-44's document.
     get "/openid-configuration", SignInController, :discovery
@@ -107,6 +126,8 @@ defmodule EhosWeb.Router do
   # D-51: the JSON Schema of each version of ehos.yaml, public for the same reason; D-146: and of
   # a bundle's index.
   scope "/schemas", EhosWeb do
+    pipe_through :schemas
+
     get "/ehos.yaml/:file", SchemaController, :show
     get "/ehos.bundle/:file", SchemaController, :bundle
   end
@@ -124,6 +145,12 @@ defmodule EhosWeb.Router do
   # at most 600 calls a minute per principal.
   pipeline :platform_api do
     plug EhosWeb.Plugs.RateLimit, name: :platform_api, limit: 600, window_ms: 60_000
+  end
+
+  # #1388: the two routes that check or register a document, an ehos.yaml or an application manifest,
+  # at most 60 calls a minute per person, counted together with the console's two pages that do.
+  pipeline :documents_api do
+    plug EhosWeb.Plugs.RateLimit, EhosWeb.DocumentChecks.plug_opts()
   end
 
   # Stage 7, step 5 (#328): what a person's terminal reads of itself, at most 600 calls a minute per
@@ -149,8 +176,8 @@ defmodule EhosWeb.Router do
     plug EhosWeb.Plugs.RateLimit, name: :deployment_identity_api, limit: 600, window_ms: 60_000
   end
 
-  # D-81: reading the people admits an application's workload too, while its agreement holds; every
-  # other route of the API refuses it.
+  # D-81: reading the people admits an application's workload too, while its agreement holds, and so
+  # does the check of what they may do in it (D-259).
   pipeline :api_reading_people do
     plug :accepts, ["json"]
     plug EhosWeb.Plugs.APIAuth, workloads: true
@@ -194,7 +221,7 @@ defmodule EhosWeb.Router do
   # 0.6 removes them (CHANGELOG.md, "Deprecated"). Only /api/v1 is listed by `GET /api/v1`.
   for prefix <- ["/api/v1", "/api"] do
     scope prefix, EhosWeb do
-      pipe_through :api
+      pipe_through [:api, :documents_api]
 
       post "/applications/manifests", ManifestController, :create
       post "/ehos-yaml/check", EhosYamlController, :check
@@ -353,6 +380,14 @@ defmodule EhosWeb.Router do
       get "/audit", AuditController, :index
       get "/installation", InstallationController, :show
       # D-158, D-162 (#1282): the company's DNS records for the installation, and a check now.
+      # D-257 (#2952): whether a second factor is required of everyone, and from which day.
+      get "/installation/second-factor-requirement", SecondFactorRequirementController, :show
+      put "/installation/second-factor-requirement", SecondFactorRequirementController, :update
+
+      delete "/installation/second-factor-requirement",
+             SecondFactorRequirementController,
+             :delete
+
       get "/installation/domain", InstallationDomainController, :show
       post "/installation/domain/check", InstallationDomainController, :check
       # D-155 (#1371): the domains of the company mapped to applications.
@@ -447,6 +482,8 @@ defmodule EhosWeb.Router do
       # #464: the logs, an application's in an environment and EHOS's own (D-93).
       get "/applications/:name/environments/:environment/logs", LogController, :index
       get "/platform/logs", LogController, :platform
+      # D-244: the security logs, the ingress controller's access log and the cluster's own.
+      get "/platform/security-logs", LogController, :security
 
       # D-116, D-171 (#1606): a person's data sessions on an application's data.
       post "/applications/:name/environments/:environment/sessions",
@@ -470,6 +507,7 @@ defmodule EhosWeb.Router do
       # D-97: the same logs, followed as they come.
       get "/applications/:name/environments/:environment/logs/tail", LogController, :tail
       get "/platform/logs/tail", LogController, :platform_tail
+      get "/platform/security-logs/tail", LogController, :security_tail
     end
 
     scope prefix <> "/me", EhosWeb do
@@ -516,9 +554,23 @@ defmodule EhosWeb.Router do
       post "/:id/password-reset", PeopleController, :reset_password
       # D-207: the invitation link of an application again, mailed to the person only.
       post "/:id/invitation-resend", PeopleController, :resend_invitation
+      # D-257: a code that stands in for the person's mailbox once, shown to the people manager.
+      post "/:id/mailbox-codes", PeopleController, :give_mailbox_code
+      # D-257: after a lost phone, every second factor of the person removed, or their count of
+      # wrong codes started again.
+      delete "/:id/second-factors", PeopleController, :remove_second_factors
+      post "/:id/second-factor-count", PeopleController, :count_again
       # P-4 (#375): every terminal of a person, signed out as the people page signs them out.
       delete "/:id/terminals", PeopleController, :sign_out_terminals
     end
+  end
+
+  # D-259: an application's workload asks which people hold its capabilities, counted with its reads
+  # of the people. The context refuses a person's credential.
+  scope "/api/v1/people", EhosWeb do
+    pipe_through [:api_reading_people, :people_api]
+
+    post "/capability-checks", PeopleController, :check_capabilities
   end
 
   # D-140: an application's workload sending mail, only under the versioned path, which is the only
@@ -569,18 +621,25 @@ defmodule EhosWeb.Router do
     # D-123: the graph canvas under the console's own policy, which is the point of the page, so
     # it is not behind :dev_tools (#691).
     scope "/dev", EhosWeb do
-      pipe_through [:browser]
+      pipe_through [:browser, :require_authenticated_person]
 
       live_session :dev_graph,
-        on_mount: [EhosWeb.StorableText, {EhosWeb.PersonAuth, :mount_current_scope}] do
+        on_mount: [EhosWeb.StorableText, {EhosWeb.PersonAuth, :require_authenticated}] do
         live "/graph", DevGraphLive
       end
+    end
+
+    # D-261: a live page, whose connection only a signed-in person opens.
+    scope "/dev" do
+      pipe_through [:browser, :require_authenticated_person, :dev_tools]
+
+      live_dashboard "/dashboard", metrics: EhosWeb.Telemetry
     end
 
     scope "/dev" do
       pipe_through [:browser, :dev_tools]
 
-      live_dashboard "/dashboard", metrics: EhosWeb.Telemetry
+      # Open to a visitor, who reads their sign-in link there.
       forward "/mailbox", Plug.Swoosh.MailboxPreview
     end
 
@@ -612,12 +671,15 @@ defmodule EhosWeb.Router do
     end
 
     # D-131: the console, for whoever holds `ehos.console.use`.
+    # D-247: the banner before the Enterprise license ends, on each console page, in its layout.
     live_session :require_authenticated_person,
+      layout: {EhosWeb.Layouts, :console},
       on_mount: [
         EhosWeb.StorableText,
         {EhosWeb.PersonAuth, :require_authenticated},
         {EhosWeb.Authorize, :console},
-        EhosWeb.Navigation
+        EhosWeb.Navigation,
+        EhosWeb.EnterpriseWarning
       ] do
       # Console pages: each names the capability it needs (EhosWeb.Authorize, D-31).
       live "/people", PeopleLive, :index
@@ -661,7 +723,11 @@ defmodule EhosWeb.Router do
       live "/installation/assistant-clients", AssistantClientsLive, :index
       # D-212 (#2589): the installation's licenses.
       live "/installation/license", LicenseLive, :index
+      # D-257 (#2952): whether a second factor is required of everyone, and from which day.
+      live "/installation/second-factor", SecondFactorRequirementLive, :index
       live "/installation/logs", PlatformLogsLive, :index
+      # D-244: the security logs, under the same tab.
+      live "/installation/logs/security", SecurityLogsLive, :index
       live "/installation/audit", AuditLive, :index
 
       live "/account/roles", MyRolesLive, :index
@@ -688,6 +754,28 @@ defmodule EhosWeb.Router do
     end
 
     post "/people/update-password", PersonSessionController, :update_password
+  end
+
+  # D-257: one's own second factors, apart from the other pages of the account. While a second
+  # factor is required of everyone, a session without one opens this page alone (#2952), so its
+  # plug and its hook let that session in. The hook runs before the page's own sudo hook, which
+  # needs the person. The link the page mails opens it with its token.
+  scope "/", EhosWeb do
+    pipe_through [:browser, :require_authenticated_person_or_second_factor_due]
+
+    live_session :second_factor,
+      on_mount: [
+        EhosWeb.StorableText,
+        {EhosWeb.PersonAuth, :require_authenticated_or_second_factor_due},
+        EhosWeb.Navigation
+      ] do
+      live "/account/second-factor", PersonLive.Settings.SecondFactors, :index
+      live "/account/second-factor/:token", PersonLive.Settings.SecondFactors, :link
+    end
+  end
+
+  scope "/", EhosWeb do
+    pipe_through [:browser, :require_authenticated_person]
 
     # D-222 (#2349): the GitHub accounts page's form, which asks for a recent sign-in, keeps the
     # PKCE verifier in the session and sends the browser to GitHub.
@@ -701,22 +789,26 @@ defmodule EhosWeb.Router do
   scope "/", EhosWeb do
     pipe_through [:browser]
 
-    # EhosWeb.Navigation: someone a console page asks to log in again keeps their sidebar (#832).
-    live_session :current_person,
-      on_mount: [
-        EhosWeb.StorableText,
-        {EhosWeb.PersonAuth, :mount_current_scope},
-        EhosWeb.Navigation
-      ] do
-      live "/people/log-in", PersonLive.Login, :new
-      live "/people/reauthenticate", PersonLive.Login, :reauthenticate
-      live "/people/log-in/:token", PersonLive.Confirmation, :new
-      # D-163: "Forgot your password?", for anyone, signed in or not.
-      live "/people/reset-password", PersonLive.ForgotPassword, :new
-    end
+    # D-261: the pages of a visitor are controllers' pages. Only a signed-in person opens the live
+    # socket, so a `live` route here would be drawn and never connect.
+    get "/people/log-in", LogInController, :new
+    get "/people/reauthenticate", LogInController, :reauthenticate
+    # D-257: the question for a second factor, between a password and the session.
+    get "/people/second-factor", SecondFactorController, :new
+    post "/people/passkey-options", PasskeyController, :options
+    get "/people/log-in/:token", MailedLinkController, :show
+    # D-163: "Forgot your password?", for anyone, signed in or not.
+    get "/people/reset-password", PasswordResetController, :new
 
     post "/people/log-in", PersonSessionController, :create
     delete "/people/log-in/sign-in", PersonSessionController, :cancel_sign_in
     delete "/people/log-out", PersonSessionController, :delete
+  end
+
+  scope "/", EhosWeb do
+    pipe_through [:browser, :mails_link]
+
+    post "/people/log-in/link", LogInController, :request_link
+    post "/people/reset-password", PasswordResetController, :create
   end
 end

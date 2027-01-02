@@ -33,6 +33,7 @@
     "POD_NAME",
     "POOL_SIZE",
     "PORT",
+    "SECOND_FACTOR_KEY",
     "SECRET_KEY_BASE",
     "SIGNING_KEYS_DIR",
     "SMTP_HOST",

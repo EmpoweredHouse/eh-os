@@ -1,0 +1,655 @@
+suite: the security tenant, its store and its route (D-244)
+templates:
+  - templates/telemetry-collector.yaml
+  - templates/telemetry-platform-collector.yaml
+  - templates/telemetry-security-store.yaml
+  - templates/telemetry-store-proxy.yaml
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  # D-244, D-246: EHOS's own collector reads the cluster's own components' and the ingress
+  # controller's files into a pipeline of their own, which no filter of EHOS's pods drops, and sends
+  # them to the security tenant.
+  - it: reads the cluster's own components and the ingress controller in EHOS's collector, into the security tenant
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log/security:\\s+include:\\s+- /var/log/pods/kube-system_\\*/\\*/\\*\\.log\\s+- /var/log/pods/kube-system_\\*/\\*/\\*\\.log\\.\\*\\s+- /var/log/pods/ehos-ingress_\\*/\\*/\\*\\.log\\s+- /var/log/pods/ehos-ingress_\\*/\\*/\\*\\.log\\.\\*\\s+- /var/log/pods/cnpg-system_\\*/\\*/\\*\\.log\\s+- /var/log/pods/cnpg-system_\\*/\\*/\\*\\.log\\.\\*\\s+- /var/log/pods/cert-manager_\\*/\\*/\\*\\.log\\s+- /var/log/pods/cert-manager_\\*/\\*/\\*\\.log\\.\\*\\s+exclude: \\[/var/log/pods/\\*/\\*/\\*\\.gz, /var/log/pods/\\*/\\*/\\*\\.tmp\\]\\s+storage: file_storage\\s+start_at: beginning\\s+retry_on_failure:\\s+enabled: true\\s+max_elapsed_time: 0s\\s+include_file_path: true\\s+operators:\\s+- type: container\\s+max_log_size: 1MiB"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[memory_limiter, k8s_attributes, transform/attribute, transform/parse, transform/body, transform/redact, transform/security, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/security:\\s+logs_endpoint: \"http://ehos-telemetry-store-proxy\\.ehos-system\\.svc\\.cluster\\.local:8427/insert/opentelemetry/v1/logs\"\\s+auth: \\{authenticator: basicauth/store\\}\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 214748364\\s+num_consumers: 2\\s+batch:[\\s\\S]*?headers:\\s+AccountID: \"3\"\\s+ProjectID: \"0\"\\s+VL-Stream-Fields: ehos\\.source,k8s\\.namespace\\.name,k8s\\.pod\\.name,k8s\\.node\\.name\\n"
+      # A line of the cluster's own names no application or environment of EHOS's.
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "set\\(attributes\\[\"service\\.name\"\\], attributes\\[\"ehos\\.application\"\\]\\) where attributes\\[\"ehos\\.application\"\\] != nil"
+
+  # The applications' collector, which workloads reach, reads none of it and sends to no security
+  # tenant.
+  - it: keeps the security tenant out of the applications' collector
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log/security|transform/security|otlp_http/security|logs/security|AccountID: \"3\"|file_log/node|transform/node|logs/node|apiserver"
+
+  # D-245: the server's own lines, from the one directory rsyslog writes them to. Read-only, with no
+  # type, so a node without the directory starts the collector, and with no group but the one that
+  # reads the pods' files.
+  - it: mounts the server's own lines read-only in EHOS's collector, with no right more
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: node-logs
+            hostPath:
+              path: /var/log/ehos
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: node-logs
+            mountPath: /var/log/ehos
+            readOnly: true
+      # D-264: the API server's audit log, in a directory of root's alone.
+      - contains:
+          path: spec.template.spec.volumes
+          content:
+            name: apiserver-logs
+            hostPath:
+              path: /var/log/ehos-apiserver
+      - contains:
+          path: spec.template.spec.containers[0].volumeMounts
+          content:
+            name: apiserver-logs
+            mountPath: /var/log/ehos-apiserver
+            readOnly: true
+      - equal:
+          path: spec.template.spec.securityContext.supplementalGroups
+          value: [0]
+      - equal:
+          path: spec.template.spec.securityContext.runAsUser
+          value: 10001
+
+  - it: mounts none of the server's own lines in the applications' collector
+    template: templates/telemetry-collector.yaml
+    documentSelector:
+      path: kind
+      value: DaemonSet
+    asserts:
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: node-logs
+          any: true
+      - notContains:
+          path: spec.template.spec.volumes
+          content:
+            name: apiserver-logs
+          any: true
+
+  # What the cut leaves of a real line is tested in the pinned collector
+  # (tools/ehos_dev/test/ehos/dev/server_logs_test.exs); here, that nothing runs before it, and that
+  # an error holds a line back rather than pass it uncut.
+  - it: reads the server's own lines into the security tenant, and cuts sudo's first
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log/node:\\s+include: \\[/var/log/ehos/node\\.log, /var/log/ehos/node\\.log\\.1\\]\\s+storage: file_storage\\s+start_at: beginning\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "transform/node:\\s+(#[^\\n]*\\s+)*error_mode: propagate\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/node:\\s+receivers: \\[file_log/node\\]\\s+processors: \\[memory_limiter, transform/node, transform/parse, transform/body, transform/redact, transform/node_source, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
+
+  - it: sends the server's own lines to the destination too, in the security tenant's queue
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/node:\\s+receivers: \\[file_log/node\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination_security\\]"
+
+  # D-264: what the pipeline makes of a real line is tested in the pinned collector
+  # (tools/ehos_dev/test/ehos/dev/api_audit_log_test.exs); here, that nothing but the filter runs
+  # before the list of fields, that an error holds a line back, and where the lines go.
+  - it: reads the API server's audit log into the security tenant, through its list of fields
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      cloudnativepgOperator.namespace: postgres-operator
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log/apiserver:\\s+include: \\[/var/log/ehos-apiserver/audit\\.log, /var/log/ehos-apiserver/audit-\\*\\.log\\]\\s+storage: file_storage\\s+start_at: beginning\\s+include_file_name: false\\s+max_log_size: 10MiB\\s+max_concurrent_files: 2\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "transform/apiserver:\\s+(#[^\\n]*\\s+)*error_mode: propagate\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "HasPrefix\\(body\\[\"user\"\\]\\[\"username\"\\], \"system:serviceaccount:postgres-operator:\"\\)"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/apiserver:\\s+receivers: \\[file_log/apiserver\\]\\s+processors: \\[memory_limiter, filter/apiserver, transform/apiserver, transform/parse, transform/body, transform/redact, transform/apiserver_source, batch/handoff\\]\\s+exporters: \\[otlp_http/security\\]"
+
+  - it: sends the API server's audit log to the destination too, in the security tenant's queue
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/apiserver:\\s+receivers: \\[file_log/apiserver\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination_security\\]"
+
+  # D-244: Traefik drops the query string itself; the collector drops what a later one keeps.
+  - it: drops the query string of an access line's path before it leaves
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "transform/security:\\s+error_mode: ignore\\s+log_statements:\\s+(#[^\\n]*\\s+)*- context: resource\\s+statements:\\s+- set\\(attributes\\[\"ehos\\.source\"\\], \"security\"\\)\\s+- context: log\\s+statements:\\s+- replace_pattern\\(attributes\\[\"RequestPath\"\\], \"\\\\\\\\\\?\\.\\*\\$\", \"\"\\) where IsString\\(attributes\\[\"RequestPath\"\\]\\)"
+
+  # An access line is a JSON object with no message of its own: the collector writes one from its
+  # client, method, path and status, so the console shows it and a search finds it.
+  - it: gives an access line a message of its client, method, path and status
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "where IsString\\(attributes\\[\"RequestPath\"\\]\\)\\s+(#[^\\n]*\\s+)*- set\\(body, Concat\\(\\[attributes\\[\"ClientHost\"\\], attributes\\[\"RequestMethod\"\\], attributes\\[\"RequestPath\"\\], attributes\\[\"DownstreamStatus\"\\]\\], \" \"\\)\\) where body == \"\" and IsString\\(attributes\\[\"RequestPath\"\\]\\)"
+
+  - it: reads the namespace an older server's ingress controller runs in
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      environments.ingressController.namespace: traefik-old
+      cloudnativepgOperator.namespace: cnpg
+      dataResources.ca.namespace: certificates
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "file_log/security:\\s+include:\\s+- /var/log/pods/kube-system_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/ehos-ingress_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/traefik-old_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/cnpg_[^\\n]+\\s+- [^\\n]+\\s+- /var/log/pods/certificates_[^\\n]+\\s+- [^\\n]+\\s+exclude:"
+
+  - it: refuses a namespace name that would match other pods' files
+    template: templates/telemetry-platform-collector.yaml
+    set:
+      environments.ingressController.namespace: "*"
+    asserts:
+      - failedTemplate:
+          errorPattern: "is not a namespace's name"
+
+  - it: sends the security tenant to a destination too
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/security, otlp_http/destination_security\\]"
+      # A queue of its own for the destination, so a flood of requests pushes none of EHOS's lines
+      # out of theirs (D-246).
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/destination_security:\\s+endpoint: \"https://otlp\\.example\\.com\"\\s+sending_queue:\\s+storage: file_storage/queue\\s+sizer: bytes\\s+queue_size: 119304647\\s"
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/files:\\s+receivers: \\[file_log\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/platform, otlp_http/destination\\]\\n"
+
+  - it: sends the security tenant only to the destination when the installation keeps no logs itself
+    template: templates/telemetry-platform-collector.yaml
+    documentSelector:
+      path: kind
+      value: ConfigMap
+    set:
+      telemetry.store.enabled: false
+      telemetry.destination.endpoint: https://otlp.example.com
+    asserts:
+      - matchRegex:
+          path: data["config.yaml"]
+          pattern: "logs/security:\\s+receivers: \\[file_log/security\\]\\s+processors: \\[[^\\]]+\\]\\s+exporters: \\[otlp_http/destination_security\\]"
+      - notMatchRegex:
+          path: data["config.yaml"]
+          pattern: "otlp_http/security"
+
+  - it: runs the security store with its own retention, a limit in bytes and a key on each administrative path
+    template: templates/telemetry-security-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-telemetry-security-store
+      - equal:
+          path: spec.template.spec.containers[0].args
+          value:
+            - -storageDataPath=/data
+            - -retentionPeriod=7d
+            - -retention.maxDiskSpaceUsageBytes=2147483648
+            - -httpListenAddr=:9428
+            - -partitionManageAuthKey=file:///etc/victorialogs/admin-key
+            - -forceMergeAuthKey=file:///etc/victorialogs/admin-key
+            - -forceFlushAuthKey=file:///etc/victorialogs/admin-key
+            - -logNewStreamsAuthKey=file:///etc/victorialogs/admin-key
+            - -deleteAuthKey=file:///etc/victorialogs/admin-key
+            - -pprofAuthKey=file:///etc/victorialogs/admin-key
+            - -internalinsert.disable
+            - -internalselect.disable
+            - -storage.minFreeDiskSpaceBytes=4294967296
+      # D-241: a request as the other stores', and no CPU limit.
+      - equal:
+          path: spec.template.spec.containers[0].resources
+          value:
+            requests:
+              cpu: 3m
+              memory: 64Mi
+              ephemeral-storage: 16Mi
+            limits:
+              memory: 512Mi
+              ephemeral-storage: 128Mi
+      - equal:
+          path: spec.template.spec.volumes
+          value:
+            - name: data
+              persistentVolumeClaim:
+                claimName: ehos-telemetry-security-store
+            - name: admin-key
+              secret:
+                secretName: ehos-telemetry-store
+                items:
+                  - key: admin-key
+                    path: admin-key
+      - equal:
+          path: spec.template.spec.automountServiceAccountToken
+          value: false
+      - equal:
+          path: spec.template.spec.containers[0].resources.limits.memory
+          value: 512Mi
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: ehos-platform
+
+  - it: takes the security store's limit and retention as given
+    template: templates/telemetry-security-store.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    set:
+      telemetry.store.security.maxSize: 512Mi
+      telemetry.store.security.retention: 30d
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -retention.maxDiskSpaceUsageBytes=536870912
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -retentionPeriod=30d
+
+  - it: refuses a security store's limit at its volume's size
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.maxSize: 3Gi
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.security.maxSize must be less than telemetry.store.security.storageSize, 3Gi"
+
+  - it: refuses a security store's retention under a day
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.retention: 12h
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.security.retention must be at least a day"
+
+  # `helm upgrade --reuse-values` from before D-244 keeps the old values, which have no security store.
+  - it: says how to upgrade when the security store's values are missing
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security: null
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.security is required \\(`helm upgrade --reuse-values` from a release before D-244"
+
+  - it: keeps the security store's volume when the release is uninstalled
+    template: templates/telemetry-security-store.yaml
+    documentSelector:
+      path: kind
+      value: PersistentVolumeClaim
+    set:
+      telemetry.store.security.storageClass: fast
+      telemetry.store.security.minFreeDiskSpace: 512Mi
+    asserts:
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+      - equal:
+          path: spec.resources.requests.storage
+          value: 3Gi
+      - equal:
+          path: spec.storageClassName
+          value: fast
+
+  - it: admits only the proxy to the security store, and lets it reach nothing
+    template: templates/telemetry-security-store.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - equal:
+          path: spec.podSelector.matchLabels
+          value:
+            app.kubernetes.io/name: ehos
+            app.kubernetes.io/instance: ehos
+            app.kubernetes.io/component: telemetry-security-store
+      - equal:
+          path: spec.ingress
+          value:
+            - from:
+                - podSelector:
+                    matchLabels:
+                      app.kubernetes.io/name: ehos
+                      app.kubernetes.io/instance: ehos
+                      app.kubernetes.io/component: telemetry-store-proxy
+              ports:
+                - port: 9428
+                  protocol: TCP
+      - equal:
+          path: spec.egress
+          value: []
+
+  - it: installs no security store when the installation keeps no logs itself
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.enabled: false
+      telemetry.destination.endpoint: https://otel.example.com
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: lets the proxy reach the security store
+    template: templates/telemetry-store-proxy.yaml
+    documentSelector:
+      path: kind
+      value: NetworkPolicy
+    asserts:
+      - contains:
+          path: spec.egress[1].to
+          content:
+            podSelector:
+              matchLabels:
+                app.kubernetes.io/name: ehos
+                app.kubernetes.io/instance: ehos
+                app.kubernetes.io/component: telemetry-security-store
+
+  # A class of its own usually gives the volume a disk of its own, whose free space never reaches
+  # the default floor: the store would take no line at all.
+  - it: refuses a floor the security volume can never have free on a storage class of its own
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.storageClass: fast-ssd
+    asserts:
+      - failedTemplate:
+          errorPattern: "telemetry.store.security.minFreeDiskSpace and maxSize must be less than telemetry.store.security.storageSize, 3Gi, together"
+
+  - it: takes a floor below what the volume leaves on a storage class of its own
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.storageClass: fast-ssd
+      telemetry.store.security.storageSize: 4Gi
+      telemetry.store.security.minFreeDiskSpace: 1Gi
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -storage.minFreeDiskSpaceBytes=1073741824
+
+  - it: takes the default floor on k3s's own storage class, whose volumes share the node's disk
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.storageClass: local-path
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -storage.minFreeDiskSpaceBytes=4294967296
+
+  - it: refuses the default floor where the cluster's default storage class has disks of its own
+    template: templates/telemetry-security-store.yaml
+    kubernetesProvider:
+      scheme:
+        storage.k8s.io/v1/StorageClass:
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+            creationTimestamp: "2026-01-01T00:00:00Z"
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: ebs.csi.aws.com
+    asserts:
+      - failedTemplate:
+          errorPattern: "on the storage class gp3: it can give the volume a disk of its own"
+
+  - it: takes the default floor where the cluster's default storage class is k3s's own
+    template: templates/telemetry-security-store.yaml
+    kubernetesProvider:
+      scheme:
+        storage.k8s.io/v1/StorageClass:
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            creationTimestamp: "2026-01-01T00:00:00Z"
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: rancher.io/local-path
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+            creationTimestamp: "2026-02-01T00:00:00Z"
+          provisioner: ebs.csi.aws.com
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -storage.minFreeDiskSpaceBytes=4294967296
+
+  - it: asks the newest of two default storage classes, which Kubernetes gives the volume
+    template: templates/telemetry-security-store.yaml
+    kubernetesProvider:
+      scheme:
+        storage.k8s.io/v1/StorageClass:
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+            creationTimestamp: "2026-02-01T00:00:00Z"
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: ebs.csi.aws.com
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            creationTimestamp: "2026-01-01T00:00:00Z"
+            annotations:
+              storageclass.kubernetes.io/is-default-class: "true"
+          provisioner: rancher.io/local-path
+    asserts:
+      - failedTemplate:
+          errorPattern: "on the storage class gp3: it can give the volume a disk of its own"
+
+  - it: knows k3s's own storage class by its provisioner, whatever its name
+    template: templates/telemetry-security-store.yaml
+    set:
+      telemetry.store.security.storageClass: node-disk
+    kubernetesProvider:
+      scheme:
+        storage.k8s.io/v1/StorageClass:
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: node-disk
+            creationTimestamp: "2026-01-01T00:00:00Z"
+          provisioner: rancher.io/local-path
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -storage.minFreeDiskSpaceBytes=4294967296
+
+  # Kubernetes writes the class into a claim when it makes it: a default changed later does not move
+  # the volume.
+  - it: judges the volume an upgrade finds by its own storage class, not today's default
+    template: templates/telemetry-security-store.yaml
+    kubernetesProvider:
+      scheme:
+        storage.k8s.io/v1/StorageClass:
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        v1/PersistentVolumeClaim:
+          gvr:
+            version: v1
+            resource: persistentvolumeclaims
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+          provisioner: rancher.io/local-path
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: ebs.csi.aws.com
+        - apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata:
+            name: ehos-telemetry-security-store
+            namespace: ehos-system
+          spec:
+            storageClassName: local-path
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].args
+          content: -storage.minFreeDiskSpaceBytes=4294967296
+
+  - it: refuses the default floor for a volume with a disk of its own, whatever today's default
+    template: templates/telemetry-security-store.yaml
+    kubernetesProvider:
+      scheme:
+        storage.k8s.io/v1/StorageClass:
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        v1/PersistentVolumeClaim:
+          gvr:
+            version: v1
+            resource: persistentvolumeclaims
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: gp3
+          provisioner: ebs.csi.aws.com
+        - apiVersion: v1
+          kind: PersistentVolumeClaim
+          metadata:
+            name: ehos-telemetry-security-store
+            namespace: ehos-system
+          spec:
+            storageClassName: gp3
+    asserts:
+      - failedTemplate:
+          errorPattern: "on the storage class gp3"

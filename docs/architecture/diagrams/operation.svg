@@ -1,5 +1,5 @@
 <!-- title: What the operator makes of what EHOS decides -->
-<!-- desc: In EHOS's namespace, the governance plane writes EHOS's three kinds of object through the Kubernetes API and writes secrets' values to OpenBao without reading them; the operator reads both. In an environment's namespace the operator makes the workload of each deployment, its addresses, network rules and secrets; in the data's namespace it makes the application's schema and roles on its resource, which the workload connects to over TLS. -->
+<!-- desc: In EHOS's namespace, the governance plane writes EHOS's objects through the Kubernetes API and writes secrets' values to OpenBao without reading them; the operator reads both. In an environment's namespace the operator makes the workload of each deployment, its internal address, network rules and secrets, and its public addresses in a namespace apart; in the data's namespace it makes the application's schema and roles on its resource, which the workload connects to over TLS. -->
 <!-- words: governance plane, operator, workload, resource, deployment, secret, environment -->
 <!-- technical: Kubernetes, OpenBao, schema -->
 <!-- verbs: writes, reads, makes, connects -->
@@ -81,7 +81,7 @@
   <rect id="operation-objects" class="n-store" x="400" y="104" width="200" height="72" rx="6"/>
   <text class="name" x="500" y="132" text-anchor="middle">Kubernetes</text>
   <text class="sub" x="500" y="150" text-anchor="middle">EHOS's objects: environment,</text>
-  <text class="sub" x="500" y="164" text-anchor="middle">application, deployment</text>
+  <text class="sub" x="500" y="164" text-anchor="middle">application, deployment, session</text>
 
   <!-- The operator -->
   <rect class="knock" x="740" y="104" width="200" height="72" rx="6"/>
@@ -94,7 +94,7 @@
   <rect class="knock" x="400" y="200" width="200" height="64" rx="6"/>
   <rect id="operation-openbao" class="n-store" x="400" y="200" width="200" height="64" rx="6"/>
   <text class="name" x="500" y="226" text-anchor="middle">OpenBao</text>
-  <text class="sub" x="500" y="244" text-anchor="middle">secrets' values, read by the operator</text>
+  <text class="sub" x="500" y="244" text-anchor="middle">secrets' values</text>
 
   <!-- A resource, with an application's schema on it -->
   <rect class="knock" x="60" y="392" width="340" height="112" rx="6"/>
@@ -109,7 +109,7 @@
   <rect id="operation-workload" class="n-back" x="640" y="392" width="300" height="112" rx="6"/>
   <text class="name" x="790" y="420" text-anchor="middle">Workload</text>
   <text class="sub" x="790" y="440" text-anchor="middle">one deployment, pinned by digest</text>
-  <text class="sub" x="790" y="456" text-anchor="middle">its addresses and network rules</text>
+  <text class="sub" x="790" y="456" text-anchor="middle">its internal address, network rules</text>
   <text class="sub" x="790" y="472" text-anchor="middle">its secrets, given at start</text>
 
   <!-- Key: the numbered connectors in words -->
@@ -131,7 +131,7 @@
   <text class="keyt" x="60" y="664">The operator reads the values a deployment is given.</text>
   <circle class="badge" cx="506" cy="588" r="6"/>
   <text class="badget" x="506" y="591" text-anchor="middle">5</text>
-  <text class="keyt" x="520" y="592">It makes the workload in its environment's namespace.</text>
+  <text class="keyt" x="520" y="592">It makes each workload, and its public addresses in a namespace apart.</text>
   <circle class="badge" cx="506" cy="612" r="6"/>
   <text class="badget" x="506" y="615" text-anchor="middle">6</text>
   <text class="keyt" x="520" y="616">It makes the application's schema and roles on its resource.</text>

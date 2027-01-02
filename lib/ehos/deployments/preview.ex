@@ -10,19 +10,15 @@ defmodule Ehos.Deployments.Preview do
   alias Ehos.Assistants
   alias Ehos.Audit
   alias Ehos.Authority
-  alias Ehos.Deployments.{Checks, Deployment, Fit, Reads, Refusal}
+  alias Ehos.Deployments.{Checks, Fit, Reads, Refusal}
   alias Ehos.Environments.Environment
   alias Ehos.Mailer.Relay, as: MailRelay
-  alias Ehos.Repo
+  alias Ehos.People.Agreements, as: PeopleAgreements
+  alias Ehos.People.Parts
   alias Ehos.Services.Agreements
-
-  import Ecto.Query, only: [from: 2]
 
   @deploy "ehos.application.deploy"
   @register "ehos.application.register"
-
-  # Literal in the queries, so that the partial indexes on these states serve every plan of them.
-  @in_force Deployment.in_force()
 
   @spec preview(Scope.t() | nil, Environment.t(), binary(), Ehos.Deployments.preview_opts()) ::
           {:ok, Ehos.Deployments.preview()}
@@ -131,24 +127,24 @@ defmodule Ehos.Deployments.Preview do
 
   defp registers(environment, "changed", [], false),
     do: [
-      "it puts another authority in force in #{environment.name}, which also needs " <>
+      "it changes the authority of the application in #{environment.name}, which also needs " <>
         "#{@register} there"
     ]
 
   defp registers(environment, "changed", opened, false),
     do: [
-      "it puts another authority in force in #{environment.name}, and opens to an assistant " <>
-        "what the deployment in force there hides (#{Enum.join(opened, ", ")}), which also " <>
+      "it changes the authority of the application in #{environment.name}, and opens " <>
+        "capabilities to an assistant there (#{Enum.join(opened, ", ")}), which also " <>
         "needs #{@register} there"
     ]
 
   defp registers(environment, _unchanged, opened, false),
     do: [
-      "it opens to an assistant what the deployment in force in #{environment.name} hides " <>
+      "it opens capabilities to an assistant in #{environment.name} " <>
         "(#{Enum.join(opened, ", ")}), which also needs #{@register} there"
     ]
 
-  # D-214: what the assistant document opens that the one in force hides, read as the deployment
+  # D-214: what the assistant document opens that one that may be in force hides, read as the deployment
   # reads it, from its bytes or, for a build, as it was kept; one refused opens nothing, and its
   # reasons say why the deployment would be refused. The third element says whether there was one
   # to read.
@@ -233,23 +229,21 @@ defmodule Ehos.Deployments.Preview do
   defp sign_in_names(%EhosYaml{sign_in: %EhosYaml.SignIn{applications: names}}),
     do: Enum.sort(names)
 
-  # D-81: what the deployment asks of the people, against the deployment in force there, which the
-  # authority digest does not show: needs.people is not part of a manifest's authority.
-  defp people(environment, application, %EhosYaml{people: people}) do
-    # An application EHOS does not know yet has no deployment there, so nothing reads.
-    case {people, application != nil and reads_people?(environment, application)} do
-      {:read, reads?} -> %{adds: not reads?}
-      {nil, true} -> %{removes: true}
-      {nil, _none} -> nil
-    end
-  end
+  # D-81, D-259: what the deployment asks of the people, against the deployments in force there,
+  # which the authority digest does not show: needs.people is not part of a manifest's authority.
+  # An application EHOS does not know yet has no deployment there, so nothing asks or reads.
+  defp people(_environment, nil, %EhosYaml{people: people}),
+    do: people_against(people, nil)
 
-  defp reads_people?(environment, application) do
-    Repo.exists?(
-      from d in Deployment,
-        where:
-          d.application_id == ^application.id and d.environment_id == ^environment.id and
-            d.state in @in_force and fragment("?->>'people' = 'read'", d.spec)
-    )
+  defp people(environment, application, %EhosYaml{people: people}),
+    do: people_against(people, PeopleAgreements.asked(application.id, environment.id))
+
+  defp people_against(nil, nil), do: nil
+  defp people_against(nil, _asked_now), do: %{removes: true}
+
+  defp people_against(people, asked_now) do
+    parts = Parts.of_needs(people)
+    added = Parts.added(parts, asked_now)
+    parts |> Parts.to_map() |> Map.merge(%{added: added, adds: added != []})
   end
 end

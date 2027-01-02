@@ -58,13 +58,16 @@ environment.
 application to another, and each checks credentials itself with keys it keeps, so running
 applications keep serving while the governance plane is down; a cluster test stops it and calls one
 ([D-14](../../ADR.md#d-14), [when something breaks](../evidence/when-something-breaks.md)). Signing
-in, renewing a credential and reading the people directory need EHOS, so while it is down nobody new
-signs in, and calls between applications stop when their credentials expire.
+in, renewing a credential, reading the people directory and asking what people may do need EHOS, so
+while it is down nobody new signs in, and calls between applications stop when their credentials
+expire.
 
 **8. A correlation identifier is attached from the first command**, so one business process can be
 followed. Inside an application, the engine gives every command and event one and refuses an event
-without it. Nothing yet carries it from one application to another, or into EHOS's record and logs
-([G-14](../../ADR.md#g-14)).
+without it. An event carries it to the applications that subscribe, and what their policies record
+keeps it ([the bus proxy's interface](../../bus-proxy.md)). A call from one application to another
+carries none unless the caller sends it. EHOS's audit record does not hold it. No part assembles a
+run across applications ([G-14](../../ADR.md#g-14)).
 
 **9. An unanswered question is never reported as a negative answer.** The engine keeps "not yet"
 and "could not tell" apart from "broken" when it compares what was agreed with what happened
@@ -83,9 +86,9 @@ comparison as a whole is not written.
 | A pipeline's credential is not a workload's | Each kind of principal reaches its own routes ([D-110](../../adr/0110-a-pipeline-deploys-as-its-application-s-deployment-identity-trusted-per-github-repository-exchanging-github-actions-token-for-a-credential-that-reaches-only-ephemeral-environments.md)) | Tests of the exchange |
 | An agent never holds more than its owner | Checked when it is bound and at each decision ([D-47](../../adr/0047-no-one-gains-through-an-invitation-an-agent-or-a-race.md)) | Tests of role bindings |
 | The governance plane changes no infrastructure itself | Its cluster role writes only EHOS's objects, and its OpenBao role cannot read ([D-90](../../adr/0090-the-governance-plane-lists-the-cluster-s-nodes-quotas-and-metrics-and-still-writes-nothing-but-ehos-objects.md)) | Cluster tests of its access |
-| The governance plane connects only to what it uses | A network rule of its own, and a proxy that admits only GitHub's token host over HTTPS, by the name in its TLS too ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)); the mail relay's port and DNS stay open ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)), and with public certificates port 53 of every public address ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)) | Cluster tests of its egress |
+| The governance plane connects only to what it uses | A network rule of its own, and a proxy that admits only named hosts over HTTPS, by the name in its TLS too: GitHub's token host, by default the known AI assistants' hosts and the license server, and GitHub's own with a GitHub App ([`governance-egress.yaml`](../../../deploy/charts/ehos/templates/governance-egress.yaml), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)); the mail relay's port and DNS stay open ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)), and with public certificates port 53 of every public address ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)) | Cluster tests of its egress |
 | A workload reaches outside only the hosts its deployment names | A proxy of its own per application and environment, admitting no name the deployment in force does not carry, checked in the TLS handshake too, and a network rule from its pods to that proxy alone; only a deployment changes the hosts, which come from its own spec ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)); the cluster's DNS stays open ([G-1](../../ADR.md#g-1)), and the proxy's rule admits the nodes' own public addresses too ([#920](https://github.com/EmpoweredHouse/eh-os/issues/920)) | Cluster tests of its egress (`test/cluster/application_egress_test.exs`), and a deployment's test that it puts its own version in force (`test/ehos/deployment_decisions_test.exs`) |
-| Of the cluster's pods, only those with the ingress controller's labels in its namespace reach the console's listeners, and the ingress controller reaches nothing else of EHOS's | A network rule on the governance plane's pods and one on the ingress controller's ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml), [#778](https://github.com/EmpoweredHouse/eh-os/issues/778)); the node and pods on its network are not filtered; only the platform's controllers and the administrator may create a pod in the ingress controller's namespace | Cluster tests of both (`test/cluster/ingress_controller_test.exs`), and of who may create a pod there (`test/cluster/controller_access_test.exs`) |
+| Of the cluster's pods, only those with the ingress controller's labels in its namespace reach the console's listeners, and in EHOS's namespace the ingress controller reaches only the console's two listeners, the data gateway and the MCP server | A network rule on the governance plane's pods and one on the ingress controller's ([`ingress-controller.yaml`](../../../deploy/charts/ehos/templates/ingress-controller.yaml), [#778](https://github.com/EmpoweredHouse/eh-os/issues/778)); the node and pods on its network are not filtered; only the platform's controllers and the administrator may create a pod in the ingress controller's namespace | Cluster tests of both (`test/cluster/ingress_controller_test.exs`), and of who may create a pod there (`test/cluster/controller_access_test.exs`) |
 | The operator opens no port, and no health port is public | Neither is served where a route reaches | Cluster tests |
 | A change made by hand to what the operator made does not last | The operator's loop puts it back ([D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md)) | Cluster tests, for a deployment's objects; an environment's come back at the operator's periodic pass, which no test shows |
 
@@ -99,12 +102,14 @@ no promotion ([its trust boundary](governance-plane-trust.md)).
 
 - **The fifth has no test that tries to break it, and most others are tested more narrowly** than
   they are stated: no test stops a process between the first write and the commit, none
-  regenerates an application's files, and none carries a correlation identifier across applications
+  regenerates an application's files, and none follows a correlation identifier between two
+  deployed applications
   ([TESTING.md, A.1](../../TESTING.md#a1-the-nine-properties)).
-- **The second and eighth hold only in part**: EHOS cannot tell a manifest edited by hand, and a
-  correlation identifier stays inside one application.
-- **The seventh has exceptions**: signing in, renewing a credential and the people directory, and
-  nothing yet brings a workload's own grants up to date after an outage
+- **The second and eighth hold only in part**: EHOS cannot tell a manifest edited by hand. A
+  correlation identifier crosses with an event, not with a call, and nothing assembles the run.
+- **The seventh has exceptions**: signing in, renewing a credential, the people directory and
+  the question what people may do, and nothing yet brings a workload's own grants up to date after
+  an outage
   ([G-20](../../ADR.md#g-20)).
 - **The third holds for a running pod**, not for a new pod's first seconds, before its network rules
   are in place ([G-23](../../ADR.md#g-23)); and applications on one database instance can stall one

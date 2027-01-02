@@ -51,17 +51,18 @@ as behind a proxy that ends TLS. With `governance.database.tls=false` the value 
 CloudNativePG it is always `require`. A lowered value is logged as the governance plane starts,
 and shown on the console's installation page and in `ehosctl status`.
 
-Four secrets are generated on first install and read back from the cluster on every upgrade: the key
+Five secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
-sign credentials (D-33), and the log store's credentials (D-232). Tools that render the chart without
-the cluster, such as `helm template` or Argo CD, cannot read them back and would generate new ones
-on each render. A new session key logs everyone out, a new password is applied to the role while the
-server still holds the old one, a new signing key makes every credential issued so far fail to
-verify, and new store credentials stop the collector's writes and the console's reads of the logs
-until their pods restart. With such a
-tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
-`governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
-`telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
+sign credentials (D-33), the key that encrypts the secrets of second factors (D-257), and the log
+store's credentials (D-232). Tools that render the chart without the cluster, such as `helm
+template` or Argo CD, cannot read them back and would generate new ones on each render. A new
+session key logs everyone out, a new password is applied to the role while the server still holds
+the old one, a new signing key makes every credential issued so far fail to verify, a new key of
+second factors makes EHOS refuse every code from an app added before, and new store credentials
+stop the collector's writes and the console's reads of the logs until their pods restart. With such
+a tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
+`governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret`,
+`governance.secondFactorKey.existingSecret` and `telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
 which narrows where the data instances, the log collector, OpenBao and the operator may connect,
 so they give them `dataResources.apiServer`, any address on 6443 unless you name the API server's
 own.
@@ -336,14 +337,19 @@ makes the schema again, empty, and runs its migrations there.
 
 ## EHOS's own logs in a store of their own
 
-The chart keeps logs in two stores. The applications' store keeps the lines of every application.
-EHOS's own store keeps the lines of EHOS's namespace, OpenBao's audit among them. The collector
+The chart keeps logs in three stores. The applications' store keeps the lines of every application.
+EHOS's own store keeps the lines of EHOS's namespace, OpenBao's audit among them. The security
+store keeps the lines of the ingress controller and of the cluster's own components: see
+[The security logs](#the-security-logs). The collector
 sends each line with its tenant, and the proxy in front of the stores sends it to the store of
 that tenant (D-233). So an application that writes a lot cannot push EHOS's lines out of their
 store.
 
-Each node runs two collectors (D-246). One reads only the files of EHOS's namespace. The other
-reads only the files of the environments, and takes what their workloads send. Each collector has
+Each node runs two collectors (D-246). One, EHOS's own, reads the files of EHOS's namespace, and
+those of the security logs. The two share its process, memory and CPU, so a flood of requests can
+delay EHOS's lines; each has queues of its own, so it pushes none of them out. The other collector
+reads only the files of the environments and of the applications' egress proxies, and takes what
+the workloads send. Each collector has
 its own process, memory limit and queues. So an application that writes or sends a lot shares none
 of them with EHOS's lines. It can still slow their collector through the node's CPU and disk, which
 both collectors share, or by making EHOS's own pods log a lot. The applications share their collector and its queue: one that
@@ -354,13 +360,14 @@ two days:
 
 - The applications' store drops days past `telemetry.store.maxSize`, 8Gi by default.
 - EHOS's own store drops days past `telemetry.store.platform.maxSize`, 4Gi by default.
+- The security store drops days past `telemetry.store.security.maxSize`, 2Gi by default.
 
 Each limit counts the store's own data, not the disk. On k3s the size of a volume is not enforced,
 so the limit is what keeps a store within its volume. Keep each limit below the size of its volume.
 If the storage class cannot make a volume larger, raise the limit only where the node's disk has
 room.
 
-Both stores keep their volume on the node's disk. If that disk becomes full, both stores stop
+The stores keep their volumes on the node's disk. If that disk becomes full, every store stops
 accepting new lines until there is space again. EHOS's lines that a store already keeps stay.
 
 The console writes no line to EHOS's logs for each well-formed request or connection. A malformed
@@ -392,9 +399,80 @@ stops and says so otherwise. If you upgrade with
 `helm upgrade --reuse-values`, pass this chart's values instead: the upgrade stops and says so
 otherwise.
 
+## The security logs
+
+The security logs show who reached the installation over HTTP, and what the cluster's own
+components did (D-244). The collector keeps the lines of these namespaces, and sends them to the
+security store:
+
+- `kube-system`, where k3s runs the cluster's own components.
+- `ehos-ingress`, where the ingress controller runs, and the namespace in
+  `environments.ingressController.namespace`.
+- The namespaces of the database operator and of cert-manager.
+
+The ingress controller writes one line for each HTTP request to an application: the address of
+the client, the time, the method, the path and the status. The line has no header, cookie or query
+string. The collector removes a query string that a line still holds. With
+`governance.ingress.tls.secretName`, a request to the console over HTTPS writes no line: the
+console's TLS passes through the ingress controller unread. A request to it over plain HTTP, which
+is only redirected, does write one. Without that setting, a proxy in front ends TLS, the ingress
+controller reads each request to the console, and writes a line for it as for an application's.
+
+The security logs also hold the server's own lines for SSH, sudo and k3s (D-245). The server writes
+them to `/var/log/ehos/node.log`, one JSON object for each line. EHOS's own collector mounts that
+directory read-only. It removes the arguments and the variables of a sudo command before it sends
+the line. A line shows the name of the node in place of a pod. A server made with the modules of
+this version or later writes the file from its first boot. For a server that runs, see
+`docs/INSTALLING.md`, "Collect the server's own logs on a server that runs". A node without the file
+sends no such lines, and the rest of the collection continues.
+
+The security logs also hold the audit log of the Kubernetes API (D-264): who changed what in the
+cluster, each request for a Secret, and each command run in a pod. The API server writes it to
+`/var/log/ehos-apiserver`, 250 MB at most, and no line has the body of a request. A line there has
+the whole URL, so the arguments of a command that a person runs in a pod. EHOS's own collector mounts
+that directory read-only. It keeps a fixed set of fields, and removes the query of a
+URL and the arguments of a command. The text of a line is the user, the verb, the object and the
+code of the answer. A server made with the modules of this version or later writes the log from its
+first boot. For a server that runs, see `docs/INSTALLING.md`, "Record who changed the cluster on a
+server that runs".
+
+The first upgrade to a version with the security logs can lose their first lines. Until the new
+proxy in front of the stores is ready, the old one refuses them, and the collector does not send
+them again. The lines that the node's files still held from before the upgrade can be among them.
+The upgrade loses no line that EHOS kept before.
+
+A rollback to a version without the security logs can lose the security lines that the collector has
+read and not yet sent. Roll back only while the security store, and the destination if you set one,
+are up and have taken every line for some minutes. The lines that the store took stay on its volume.
+
+The security store keeps its lines for `telemetry.store.security.retention`, 7 days by default.
+An access line holds the address of a person, so do not keep it longer than your rules allow.
+Anyone who reaches the installation adds a line with each request. A flood of requests pushes the
+oldest lines of the security store out, the server's own among them, and not the lines of the other
+stores. The server keeps its own file for about 8 days while rsyslog writes to it. If rsyslog stops,
+the older copies stay on the server. When rsyslog writes again, the server deletes one copy each
+day. The copies hold the arguments of the sudo commands.
+
+A person who holds `ehos.security_telemetry.read` reads the security logs: in the console under
+**Logs**, **Security**, or through the API at `/api/v1/platform/security-logs`. Only the
+administrator's role holds it: a path can hold the token of a link that an application sent, so the
+platform operator, who reads EHOS's own logs, does not read these.
+
+The security store always keeps its last two days, so its data can pass its limit. While the
+filesystem of its volume has less free space than `telemetry.store.security.minFreeDiskSpace`, 4Gi
+by default, it takes no new line. On k3s's own storage class that is the node's disk, so a flood of
+requests stops there and does not fill the disk that EHOS's databases use. On a storage class that
+gives the volume a disk of its own, raise `storageSize` past `maxSize` and `minFreeDiskSpace`
+together, or lower `minFreeDiskSpace` below `storageSize` less `maxSize`. The chart stops the
+installation or the upgrade when the values do not fit. To know the storage class, Helm needs the
+right to list storage classes.
+
+The ingress controller writes its access log from the version of `ehosctl server install` that
+sets it. On a server installed by an older version, run `ehosctl server install` again.
+
 ## The log store's credentials
 
-A proxy, vmauth, stands in front of the two log stores, and nothing else reaches them (D-232). The
+A proxy, vmauth, stands in front of the three log stores, and nothing else reaches them (D-232). The
 proxy knows two clients by their passwords:
 
 - The collector, as `collector`, may only send lines to the store.
@@ -410,7 +488,7 @@ The Secret `<release>-telemetry-store` holds the three, or the Secret you name i
 | --- | --- |
 | `collector-password` | The collector and the proxy |
 | `governance-password` | The governance plane's server and the proxy |
-| `admin-key` | The two stores alone |
+| `admin-key` | The three stores alone |
 
 Each value is at least 16 letters and digits. The proxy puts the passwords into its configuration
 as text, and an empty `admin-key` would open the stores' administrative paths.
@@ -502,7 +580,9 @@ logs.
   its TLS port, and an `IngressRoute` sends plain HTTP to its plain listener, which only
   redirects. Traefik names each connection's client in a PROXY protocol v2 header, and the
   governance plane holds a client to `governance.ingress.connectionsPerClient` connections, bounds
-  a TLS handshake to ten seconds and holds at most a thousand connections in all. A client is the
+  a TLS handshake to ten seconds and holds at most a thousand connections in all. It also counts
+  the requests of each client that come without a sign-in, and answers 429 past a limit, except for
+  the addresses in `governance.ingress.uncountedAddresses` (D-262). A client is the
   address Traefik sees, its own only where nothing in front hides it: the installer gives the
   Traefik it installs `externalTrafficPolicy: Local`, and a client entering through a node with no Traefik
   pod counts as that node.
@@ -530,8 +610,8 @@ logs.
 
 `helm uninstall` keeps what holds data, and the keys to it: the definitions of EHOS's objects, and
 so every environment; the governance database, with the audit record, every person and every role
-binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume and the
-log store's; the data CA's certificate and key; the secrets the chart generated once; and the
+binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume, the
+log store's and the NATS server's; the data CA's certificate and key; the secrets the chart generated once; and the
 three `PriorityClass`es, `<release>-platform`, `-production` and `-ephemeral`, which the kept
 databases and every environment's workloads name, and which Kubernetes would refuse to make again
 without them (D-143). Everything
@@ -571,7 +651,7 @@ kubectl -n ehos-system delete secret ehos-governance-db-runtime
 
 Under another release name, `helm template` shows the names. To install under another release
 name after an uninstall, delete the kept classes first, `kubectl delete priorityclass
-ehos-platform ehos-production ehos-ephemeral` for the release `ehos`, or helm refuses them as
+ehos-platform ehos-platform-waits ehos-production ehos-ephemeral` for the release `ehos`, or helm refuses them as
 another release's. Skip the secret if `runtimeRoleSecret`
 names your own: a new database then gets that secret's password. The volume and CloudNativePG's
 secrets belong to the `Cluster` and go with it. The disk under the volume goes too unless its

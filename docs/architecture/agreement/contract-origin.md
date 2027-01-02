@@ -45,8 +45,10 @@ The application template enables these skills in every application it makes
   [a contract's versions and their approval](contract-version.md).
 - **No contract drafted end to end.** No skill drafts a contract from the document, and the
   distillation skill has not been run on a real engagement in its present form.
-- **The console shows no contract.** A process owner who approves a promotion in EHOS does not see
-  the process it changes there
+- **A process owner does not see the contract they approve.** The console draws a deployment's
+  contracts only for a person who may deploy or register the application
+  ([`DeploymentGraphLive`](../../../lib/ehos_web/live/deployment_graph_live.ex)). A promotion's
+  review does not show them
   ([#567](https://github.com/EmpoweredHouse/eh-os/issues/567)).
 
 ## Where the detail is

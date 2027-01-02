@@ -7,6 +7,10 @@ consulted: []
 
 # D-92 · The installation code is a package in ehos-tools that `ehosctl` and `mix ehos.cluster` both use, and EHOS's release carries the chart and the OpenTofu modules it installs
 
+*Amended by [D-268](0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md) (accepted, 29 December 2026, not built yet):* the
+package also makes the local k3d cluster, and `release.json` names the oldest Kubernetes that a local
+cluster may have for the release.
+
 Answers the two questions
 [D-87](0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)
 left to Stage 13. Amends

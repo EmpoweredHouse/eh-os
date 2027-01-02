@@ -1146,6 +1146,135 @@ tests:
       - failedTemplate:
           errorPattern: "connectionsPerClient must be a whole number of at least 1"
 
+  # D-262: the addresses whose requests without a sign-in are not counted.
+  - it: names the addresses it does not count
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["203.0.113.7", "198.51.100.0/24", "2001:db8::/32"]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_UNCOUNTED_ADDRESSES
+            value: "203.0.113.7,198.51.100.0/24,2001:db8::/32"
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: names none when none is listed
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+    asserts:
+      - notContains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_UNCOUNTED_ADDRESSES
+          any: true
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: refuses an uncounted address that is no address or range
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["office.example.com"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges, such as 203.0.113.7 or 198.51.100.0/24, not "office.example.com"'
+
+  # D-263: a server finds an earlier one that ended in the same pod by the pod's name.
+  - it: gives the server the name of its pod
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: POD_NAME
+            valueFrom:
+              fieldRef:
+                fieldPath: metadata.name
+
+  # What the server would refuse at its start is refused here.
+  - it: refuses the uncounted address 999.1.1.1
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["999.1.1.1"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "999.1.1.1"'
+
+  - it: refuses the uncounted address 203.0.113.0/33
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["203.0.113.0/33"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "203.0.113.0/33"'
+
+  - it: refuses the uncounted address 1:2
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["1:2"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "1:2"'
+
+  - it: refuses the uncounted address 1::2::3
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["1::2::3"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "1::2::3"'
+
+  - it: refuses the uncounted address 2001:db8::/129
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["2001:db8::/129"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "2001:db8::/129"'
+
+  - it: refuses the uncounted address ::ffff:cb00:7100/95
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["::ffff:cb00:7100/95"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "::ffff:cb00:7100/95"'
+
+  - it: refuses the uncounted address 0:0:0:0:0:ffff:cb00:7100/95
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["0:0:0:0:0:ffff:cb00:7100/95"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "0:0:0:0:0:ffff:cb00:7100/95"'
+
+  - it: refuses the uncounted address 0::ffff:cb00:7100/64
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["0::ffff:cb00:7100/64"]
+    asserts:
+      - failedTemplate:
+          errorPattern: 'uncountedAddresses must list addresses or ranges.*not "0::ffff:cb00:7100/64"'
+
+  - it: takes each way to write an IPv6 address
+    set:
+      governance.ingress.tls.secretName: ehos-governance-tls
+      governance.ingress.uncountedAddresses: ["::", "::1", "2001:db8::", "2001:db8:0:0:0:0:0:7", "fe80::1:2/64", "::ffff:cb00:7100/120"]
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: EHOS_UNCOUNTED_ADDRESSES
+            value: "::,::1,2001:db8::,2001:db8:0:0:0:0:0:7,fe80::1:2/64,::ffff:cb00:7100/120"
+        documentSelector:
+          path: kind
+          value: Deployment
+
   - it: gives the server the certificate, its TLS port and where to find them
     set:
       governance.ingress.tls.secretName: ehos-governance-tls
@@ -1510,7 +1639,7 @@ tests:
   # server runs two more. D-143: production's quota and limits are one more for both, and D-237:
   # the prefixes an environment runs images from one more, and D-240: the channel binding one
   # more for both. D-212, #2665: the license server's address, set by default, is one more for the
-  # server.
+  # server, and D-257: the key of second factors one more for the server.
   - it: gives the server the settings of its migrations, with the runtime role's database URL
     documentSelector:
       path: kind
@@ -1521,7 +1650,7 @@ tests:
           count: 18
       - lengthEqual:
           path: spec.template.spec.containers[0].env
-          count: 36
+          count: 38
 
   # D-125: the server reaches GitHub's keys through the egress proxy; the migrations leave nothing.
   - it: gives the server the egress proxy's address, and the migrations none

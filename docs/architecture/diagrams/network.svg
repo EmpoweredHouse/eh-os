@@ -1,5 +1,5 @@
 <!-- title: What reaches into the cluster, and what reaches out of it -->
-<!-- desc: Anyone who reaches the server reaches the ingress controller, which routes to the console's listeners and to each workload's public entries, and through which every workload reaches every public address; a workload reaches its environment's workloads and connects to the resource it is bound to. Out of the installation, the governance plane reaches through its proxy, which checks the name in the request and in the TLS handshake, and directly the mail relay's port and port 53 of the cluster's DNS and, with public certificates, of every public address; a workload reaches out only through a proxy of its own; and the operator connects directly only to DNS, the cluster's API and OpenBao. -->
+<!-- desc: Anyone who reaches the server reaches the ingress controller, which routes to the console, the data gateway, the MCP server and each workload's public entries, and through which every workload reaches every public address; a workload reaches its environment's workloads and connects to the resource it is bound to. Out of the installation, the governance plane reaches through its proxy, which checks the name in the request and in the TLS handshake, and directly the mail relay's port and port 53 of the cluster's DNS and, with public certificates, of every public address; a workload reaches out only through a proxy of its own; and the operator connects directly only to DNS, the cluster's API, OpenBao and the NATS server. -->
 <!-- words: governance plane, operator, workload, resource -->
 <!-- technical: Internet, Ingress controller, Egress proxy, Hosts outside -->
 <!-- verbs: reaches, routes, connects -->
@@ -125,7 +125,7 @@
   <rect class="knock" x="300" y="328" width="160" height="64" rx="6"/>
   <rect id="network-operator" class="n-focal" x="300" y="328" width="160" height="64" rx="6"/>
   <text class="name" x="380" y="354" text-anchor="middle">Operator</text>
-  <text class="sub" x="380" y="372" text-anchor="middle">reaches DNS, API, OpenBao</text>
+  <text class="sub" x="380" y="372" text-anchor="middle">DNS, API, OpenBao, NATS</text>
 
   <!-- The governance plane's proxy -->
   <rect class="knock" x="60" y="480" width="140" height="64" rx="6"/>
@@ -167,7 +167,7 @@
   <text class="keyt" x="60" y="788">Anyone who reaches the server reaches the ingress controller.</text>
   <circle class="badge" cx="46" cy="808" r="6"/>
   <text class="badget" x="46" y="811" text-anchor="middle">2</text>
-  <text class="keyt" x="60" y="812">It routes to the console's listeners, as the node can, and no further.</text>
+  <text class="keyt" x="60" y="812">It routes to the console, the data gateway and the MCP server.</text>
   <circle class="badge" cx="46" cy="832" r="6"/>
   <text class="badget" x="46" y="835" text-anchor="middle">3</text>
   <text class="keyt" x="60" y="836">It routes to a workload's public entries alone, in plain HTTP.</text>

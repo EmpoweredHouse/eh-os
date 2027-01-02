@@ -493,7 +493,7 @@ defmodule Ehos.DeploymentHistoryTest do
       assert {:ok, %{before: [%{kind: :refused, why: why} | _]}} =
                Deployments.history(c.admin, ledger(), c.target)
 
-      assert why == "the version in force in #{c.target.name} changed after the preview"
+      assert why == "the current version in #{c.target.name} changed after the preview"
 
       # As shown, it is deployed.
       {:ok, again} = Deployments.preview(c.admin, c.target, Jason.encode!(changed))

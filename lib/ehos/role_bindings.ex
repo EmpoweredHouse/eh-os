@@ -908,11 +908,76 @@ defmodule Ehos.RoleBindings do
 
   def application_roles(%{id: principal_id}, application_id, environment_id) do
     Repo.all(
-      from b in held_application_roles([principal_id]),
-        where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+      from b in held_application_roles([principal_id], application_id, environment_id),
         order_by: b.role,
         select: b.role
     )
+  end
+
+  @doc """
+  The ids of the people bound, in the environment, at least one role of the application that the
+  version in force there declares (D-259), as a query for `Ehos.People` to narrow the directory by
+  and page. The version is read when the query is built. An agent is none of them, and neither is a
+  disabled person, who has no roles. With no version in force it finds nobody.
+  """
+  # A query and not ids, so that one statement filters, orders and pages the directory however many
+  # people the application has: under 1 ms with 120,000 role bindings (#2914).
+  @spec people_with_role(Ecto.UUID.t(), Ecto.UUID.t()) :: Ecto.Query.t()
+  def people_with_role(application_id, environment_id) do
+    declared = application_id |> in_force(environment_id) |> Map.keys()
+
+    from [b, p] in held_application_roles(application_id, environment_id),
+      where: b.role in ^declared and not is_nil(p.id),
+      select: p.id
+  end
+
+  @doc """
+  The ids of the people whose roles in the environment grant every one of `capabilities`, whichever
+  of their roles grants each (D-259), as a query for `Ehos.People` to narrow, as
+  `people_with_role/2` is, or the capabilities that the version in force there does not declare, a
+  platform capability included. What it declares and what its roles grant come from one read of it.
+  A disabled person is none of them, and neither is an agent; someone invited who has not joined
+  can be, which is the caller's to check.
+  """
+  # One statement filters and pages by it, as by `people_with_role/2`: a page of 100 took 2 to 4 ms
+  # with 120,000 role bindings, and reads the application's rows only (#2926).
+  @spec people_holding(Ecto.UUID.t(), Ecto.UUID.t(), [String.t(), ...]) ::
+          {:ok, Ecto.Query.t()} | {:error, {:unknown_capabilities, [String.t(), ...]}}
+  def people_holding(application_id, environment_id, [_ | _] = capabilities) do
+    authority = Applications.in_force_authority(application_id, environment_id)
+    declared = Applications.capabilities(authority)
+
+    case Enum.reject(capabilities, &is_map_key(declared, &1)) do
+      [] ->
+        granting = roles_granting(Enum.uniq(capabilities), Applications.roles(authority))
+        {:ok, holding_each(held_application_roles(application_id, environment_id), granting)}
+
+      unknown ->
+        {:error, {:unknown_capabilities, Enum.uniq(unknown)}}
+    end
+  end
+
+  # For each capability, the roles that grant it, by `granted_by/2` as a credential's capabilities
+  # are. Each role's set is built once: a manifest can hold hundreds of roles.
+  defp roles_granting(capabilities, in_force) do
+    granted = Map.new(in_force, fn {role, _} -> {role, granted_by([role], in_force)} end)
+
+    for capability <- capabilities,
+        do: for({role, held} <- granted, capability in held, do: role)
+  end
+
+  # Whoever is bound a role from each of the lists in `granting`.
+  defp holding_each(held, granting) do
+    one_of_each =
+      Enum.reduce(granting, dynamic(true), fn roles, others ->
+        dynamic([b], ^others and fragment("bool_or(?)", b.role in ^roles))
+      end)
+
+    from [b, p] in held,
+      where: b.role in ^Enum.concat(granting) and not is_nil(p.id),
+      group_by: p.id,
+      having: ^one_of_each,
+      select: p.id
   end
 
   @doc """
@@ -952,8 +1017,7 @@ defmodule Ehos.RoleBindings do
   @spec rule_roles(Person.t(), Ecto.UUID.t(), Ecto.UUID.t()) :: [String.t()]
   def rule_roles(%Person{id: person_id}, application_id, environment_id) do
     Repo.all(
-      from b in held_application_roles([person_id]),
-        where: b.application_id == ^application_id and b.environment_id == ^environment_id,
+      from b in held_application_roles([person_id], application_id, environment_id),
         where: is_nil(b.from_template_id),
         order_by: b.role,
         select: b.role
@@ -962,12 +1026,26 @@ defmodule Ehos.RoleBindings do
 
   # The application's roles bound to the principals, of a person only while they are not disabled:
   # what `application_roles/3` reads for one, and the listing for every agent's owner at once.
-  defp held_application_roles(principal_ids) do
+  defp held_application_roles(principal_ids),
+    do: from(b in held_application_roles(), where: b.principal_id in ^principal_ids)
+
+  # The same in one application × environment: of the principals, or of everyone bound there, so
+  # `application_roles/3`, `people_with_role/2` and `people_holding/3` share one condition.
+  defp held_application_roles(principal_ids, application_id, environment_id) do
+    from b in held_application_roles(application_id, environment_id),
+      where: b.principal_id in ^principal_ids
+  end
+
+  defp held_application_roles(application_id, environment_id) do
+    from b in held_application_roles(),
+      where: b.application_id == ^application_id and b.environment_id == ^environment_id
+  end
+
+  defp held_application_roles do
     from b in RoleBinding,
       left_join: p in Person,
       on: p.id == b.principal_id,
-      where: b.principal_id in ^principal_ids and is_nil(p.disabled_at),
-      where: not like(b.role, "ehos.%")
+      where: is_nil(p.disabled_at) and not like(b.role, "ehos.%")
   end
 
   @doc """

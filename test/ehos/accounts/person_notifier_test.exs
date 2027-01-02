@@ -114,10 +114,26 @@ defmodule Ehos.Accounts.PersonNotifierTest do
       end
     end
 
+    @tag evidence: "D-257"
+    test "an address change is sent to the old address too, naming the new one and what to do",
+         %{person: person} do
+      assert {:ok, email} =
+               PersonNotifier.deliver_email_change_to_old_address(person, "new@example.com", @url)
+
+      assert email.subject == "Someone asked to change your address for office"
+      assert email.to == [{"", person.email}]
+
+      for part <- parts(email) do
+        assert part =~ "asked to change the address to new@example.com"
+        assert part =~ "Nothing changes until you confirm both"
+        assert part =~ "do not open the link, and change your password"
+      end
+    end
+
     # The domain builds the page's address from the console's, so nothing checks it against
     # the routes when EHOS compiles.
     test "the sign-in page an invitation names is a page of the console" do
-      assert %{route: "/people/log-in", plug: Phoenix.LiveView.Plug} =
+      assert %{route: "/people/log-in", plug: EhosWeb.LogInController} =
                Phoenix.Router.route_info(EhosWeb.Router, "GET", "/people/log-in", "localhost")
     end
 
@@ -183,6 +199,96 @@ defmodule Ehos.Accounts.PersonNotifierTest do
                )
 
       assert email.text_body =~ "Someone asked to promote"
+    end
+  end
+
+  # D-257: most who get a notice made the change themselves and must do nothing. A button would
+  # read as what EHOS asks of them, so the way to a new password, for someone who did not make
+  # the change, is a link written out under its sentence (#2897).
+  describe "the notices of a second factor" do
+    @describetag evidence: "D-257"
+
+    setup do
+      mock_description("office")
+      %{person: %Person{email: unique_person_email(), confirmed_at: DateTime.utc_now()}}
+    end
+
+    test "a change the owner made says first that they do nothing, and shows no button", c do
+      reset = "#{Ehos.Console.description().console}/people/reset-password"
+
+      for change <- [:added, :removed, :recovery_codes] do
+        assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, change)
+
+        assert buttons(email) == 0
+        assert email.html_body =~ reset
+
+        [first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+        assert first =~ "If it was you, do nothing."
+        assert not_you =~ reset
+      end
+    end
+
+    test "an added phone that the owner did not add is one they remove", c do
+      assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, :added)
+
+      [_first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+      assert not_you =~ "remove the authenticator app that you do not know"
+      # Whoever added a first phone holds its recovery codes too: the owner may not sign in again.
+      [before_remove, _] = String.split(not_you, "remove the authenticator app", parts: 2)
+      assert before_remove =~ "tell a person who manages people"
+    end
+
+    test "a count started again for the owner shows no button", c do
+      assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, :count_again)
+
+      assert buttons(email) == 0
+      assert email.text_body =~ "#{Ehos.Console.description().console}/people/reset-password"
+    end
+
+    test "too many wrong codes say first what to do if it was the owner, and show no button", c do
+      assert {:ok, email} = PersonNotifier.deliver_second_factor_limit(c.person, :password)
+
+      assert buttons(email) == 0
+      assert email.html_body =~ "If it was you, wait."
+      refute email.html_body =~ "If it was not you, set a new password now."
+      [first, _not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+      assert first =~ "If it was you, wait."
+    end
+
+    # Removed by someone else, the factors leave a password alone: everyone who gets this sets one.
+    test "factors someone else removed keep the button that sets a new password", c do
+      for change <- [:removed_by_manager, :removed_on_server] do
+        assert {:ok, email} = PersonNotifier.deliver_second_factor_changed(c.person, change)
+        assert buttons(email) == 1
+      end
+    end
+
+    defp buttons(email),
+      do:
+        email.html_body |> LazyHTML.from_document() |> LazyHTML.query("a.button") |> Enum.count()
+  end
+
+  # #2965: as a second factor's notice, it says first that the person who set the password does
+  # nothing, and leads someone who did not to a new password with a link, not a button.
+  describe "the notice of a new password" do
+    setup do
+      mock_description("office")
+      %{person: %Person{email: unique_person_email(), confirmed_at: DateTime.utc_now()}}
+    end
+
+    test "names the installation, says what to do if it was not the person, and shows no button",
+         c do
+      reset = "#{Ehos.Console.description().console}/people/reset-password"
+
+      assert {:ok, email} = PersonNotifier.deliver_password_changed(c.person)
+
+      assert email.subject == "A new password on office"
+      assert buttons(email) == 0
+      assert email.text_body =~ c.person.email
+
+      [first, not_you] = String.split(email.text_body, "If it was not you", parts: 2)
+      assert first =~ "If it was you, do nothing."
+      assert not_you =~ reset
     end
   end
 

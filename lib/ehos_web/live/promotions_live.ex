@@ -137,7 +137,7 @@ defmodule EhosWeb.PromotionsLive do
         <.table_card id="promotions" title="Latest promotions" count={length(@overview.promotions)}>
           <:description>
             This list shows the latest {Promotions.history_limit()} promotions of {@application.name} to production, newest first. Each row shows who asked for the promotion and who decided
-            it. The review of a promotion shows what an approval puts in force.
+            it. The review of a promotion shows what an approval makes current.
           </:description>
           <:empty>
             <span id="no-promotions">
@@ -383,7 +383,7 @@ defmodule EhosWeb.PromotionsLive do
       </.notice>
 
       <.notice :if={@review.changed} id="in-force-changed">
-        The version in force in {@review.promotion.environment.name} changed after the request.
+        The current version in {@review.promotion.environment.name} changed after the request.
         Nobody can approve this promotion now. Ask for the promotion again.
       </.notice>
 
@@ -435,7 +435,7 @@ defmodule EhosWeb.PromotionsLive do
         data-state="requested"
       >
         <span data-tense="present">
-          The candidate grants the same authority as the version in force. An approval changes no
+          The candidate grants the same authority as the current version. An approval changes no
           one's authority in {@review.promotion.environment.name}.
         </span>
       </.notice>
@@ -446,8 +446,8 @@ defmodule EhosWeb.PromotionsLive do
         data-state="approved"
       >
         <span data-tense="past">
-          The candidate granted the same authority as the version in force at the time of the
-          request. The approval changed no one's authority in {@review.promotion.environment.name}.
+          The candidate granted the same authority as the version that was current at the
+          time of the request. The approval changed no one's authority in {@review.promotion.environment.name}.
         </span>
       </.notice>
 
@@ -476,7 +476,7 @@ defmodule EhosWeb.PromotionsLive do
         id="assistants-opened-earlier"
       >
         This promotion opens {Enum.join(@review.assistants_opened_earlier, ", ")} to AI assistants.
-        An earlier deployment in {@review.promotion.environment.name} hides them. If the newer deployments fail, that deployment is in force again. The list of changes compares with the newest deployment only, so it does not show them.
+        An earlier deployment in {@review.promotion.environment.name} hides them. If the newer deployments fail, that deployment is current again. The list of changes compares with the newest deployment only, so it does not show them.
       </.notice>
 
       <%!-- #689: told of a promotion that waits or put its version in force, not of one that did not. --%>
@@ -549,12 +549,15 @@ defmodule EhosWeb.PromotionsLive do
       </.list>
 
       <.list :if={@review.there?}>
-        <:item title="Version in force now">
+        <:item title="Current version">
           <span id="review-in-force" class={@review.in_force && "font-mono text-xs break-all"}>
             {@review.in_force || "none"}
           </span>
         </:item>
-        <:item :if={@review.promotion.state != :requested} title="Version in force at the request">
+        <:item
+          :if={@review.promotion.state != :requested}
+          title={"Version in #{@review.promotion.environment.name} at the request"}
+        >
           <span
             id="review-in-force-asked"
             class={@review.promotion.in_force_digest && "font-mono text-xs break-all"}

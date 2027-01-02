@@ -52,7 +52,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
 
     # D-206 (#1931): in ehos-system, NATS's keys and the server's configuration, and the NATS CA's
     # copy, each by its name; not the server's own Secret, which holds its key, nor the keys that
-    # sign credentials.
+    # sign credentials, nor the key of second factors.
     test "in ehos-system, only NATS's two Secrets and the CA's copy", %{operator: operator} do
       for name <- ["ehos-nats-keys", "ehos-nats-config"] do
         assert can_i?(operator, "get", "secrets/#{name}", namespace()), name
@@ -61,6 +61,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
       assert can_i?(operator, "get", "configmaps/ehos-nats-ca", namespace())
       refute can_i?(operator, "get", "secrets/ehos-nats-tls", namespace())
       refute can_i?(operator, "get", "secrets/ehos-governance-signing-keys", namespace())
+      refute can_i?(operator, "get", "secrets/ehos-governance-second-factor-key", namespace())
     end
 
     # It restarts the NATS server after its keys change, and no other pod of ehos-system.
@@ -528,7 +529,7 @@ defmodule Ehos.Cluster.OperatorAccessTest do
                inspect(class)
       end
 
-      for class <- ["ehos-platform", "system-cluster-critical"] do
+      for class <- ["ehos-platform", "ehos-platform-waits", "system-cluster-critical"] do
         {output, status} =
           kubectl([
             "-n",

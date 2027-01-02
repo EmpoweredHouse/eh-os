@@ -4,7 +4,7 @@
 
 **Maturity:** [Idea](../../plans/stage-8-environments-and-promotion.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)
+**Records:** [D-94](../../adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md), [D-104](../../adr/0104-a-compromised-governance-plane-reaches-a-secret-s-value-by-deploying-a-workload-that-is-given-it-and-no-interface-of-ehos-returns-one.md), [D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md), [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), [D-232](../../adr/0232-vmauth-in-front-of-the-log-store-lets-the-collector-only-write-and-the-governance-plane-only-read-and-no-pod-holds-the-key-that-detaches-a-day.md)
 
 **Known gaps:** [G-21](../../ADR.md#g-21)
 
@@ -38,11 +38,15 @@ Each piece closes one path, and only together do they contain it:
 - **A record it cannot rewrite.** Migrations run from something other than the image that serves,
   and rows chained or signed by something the governance plane cannot reach
   ([#569](https://github.com/EmpoweredHouse/eh-os/issues/569), [G-21](../../ADR.md#g-21)).
-- **The cluster's own audit log**, kept where the governance plane cannot write, so its writes to
-  EHOS's objects are seen ([#561](https://github.com/EmpoweredHouse/eh-os/issues/561)).
+- **The cluster's own audit log**, built: the API server writes it on the server, where the
+  governance plane cannot change a line, so its writes to EHOS's objects are seen, by EHOS's own account and
+  not by the person it acted for ([D-264](../../adr/0264-the-api-server-writes-who-changed-the-cluster-to-a-file-of-its-own-without-any-content-and-ehos-s-collector-keeps-a-fixed-set-of-its-fields-in-the-security-tenant.md)).
+  An older server has the log once its administrator turns it on ([ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810)).
+  A flood of its requests can still push lines out before they are copied ([#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938)).
 - **A way out narrowed**, built: its pods reach only what they use, and the internet only through
-  a proxy that admits GitHub's token host, by name and by the name in its TLS
-  ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)), leaving the mail relay's port and DNS ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
+  a proxy that admits only named hosts, by name and by the name in its TLS
+  ([which hosts](governance-plane-trust.md#what-it-holds),
+  [D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)), leaving the mail relay's port and DNS ([D-125](../../adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
   and with public certificates port 53 of every public address ([D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md)).
 
 ## What it would still leave
@@ -66,10 +70,10 @@ Each piece closes one path, and only together do they contain it:
 - **Every log**, which it reads by design.
 - **Mail from EHOS's address**, since the mail server is something it uses: to any recipient,
   seen in the relay's own log.
-- **What the others reach.** The operator, cert-manager and CloudNativePG's operator, which read
-  every secret in the cluster, an ingress controller not yet confined, and the installation
-  administrator are untouched by all of the above
-  ([its trust boundary](governance-plane-trust.md#others-who-reach-as-far)).
+- **What the others reach.** The operator, cert-manager, its cainjector and CloudNativePG's
+  operator, which read every secret in the cluster, an ingress controller not yet confined, and the
+  installation administrator are untouched by all of the above ([its trust
+  boundary](governance-plane-trust.md#others-who-reach-as-far)).
 
 ## What it costs
 

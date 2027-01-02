@@ -5606,7 +5606,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                ready(run(:modify, v2))
 
       assert message =~
-               "The bus proxy of the version in force is not renewed: " <>
+               "The bus proxy of the version that runs now is not renewed: " <>
                  "The environment's EhosEnvironment is not found."
 
       assert bus_user(cluster)["sub"] == user
@@ -5625,7 +5625,7 @@ defmodule Ehos.Operator.DeploymentControllerTest do
                ready(run(:modify, v2))
 
       assert message =~ "one version may take"
-      assert message =~ "The bus proxy of the version in force is not renewed:"
+      assert message =~ "The bus proxy of the version that runs now is not renewed:"
       assert message =~ "ehos-nats-keys"
     end
 

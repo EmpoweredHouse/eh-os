@@ -17,13 +17,20 @@ defmodule Ehos.Accounts.Person do
     # D-80: optional, as the person wants to be shown; never a key, which is the id.
     field :name, :string
     field :password, :string, virtual: true, redact: true
+    # Given with a change of one's own password in the settings, never stored.
+    field :current_password, :string, virtual: true, redact: true
     field :hashed_password, :string, redact: true
     field :confirmed_at, :utc_datetime
     # Set by Ehos.Accounts.disable_person/2, never cast.
     field :disabled_at, :utc_datetime
     # D-89: set whenever the person's terminals are signed out, never cast from input.
     field :terminals_signed_out_at, :utc_datetime_usec
+    # D-257: set when someone else removed the person's second factors, never cast; until a new
+    # password clears it, no sign-in starts a session.
+    field :new_password_required_at, :utc_datetime
     field :authenticated_at, :utc_datetime, virtual: true
+    # D-257: how the person signed in to the session that read them, as its row keeps it.
+    field :factors, :any, virtual: true
 
     timestamps(type: :utc_datetime)
   end
@@ -89,13 +96,35 @@ defmodule Ehos.Accounts.Person do
       validations on a LiveView form), this option can be set to `false`.
       Defaults to `true`.
   """
-  @spec password_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
+  @spec password_changeset(t() | Ecto.Changeset.t(), map(), keyword()) :: Ecto.Changeset.t()
   def password_changeset(person, attrs, opts \\ []) do
     person
     |> cast(attrs, [:password])
     |> validate_confirmation(:password, message: "does not match password")
     |> validate_password(opts)
   end
+
+  @doc """
+  A person changeset for a change of their own password in the settings: the new password, as
+  `password_changeset/3` validates it, and the current password when the person has one. It
+  checks that the current password is given, not that it is correct: `Ehos.Accounts` checks it,
+  within the limit of wrong passwords. It takes the options of `password_changeset/3`.
+  """
+  @spec own_password_changeset(t(), map(), keyword()) :: Ecto.Changeset.t()
+  def own_password_changeset(person, attrs, opts \\ []) do
+    person
+    |> cast(attrs, [:current_password])
+    |> current_password_required(person)
+    |> password_changeset(attrs, opts)
+    # Before the hash too, so that a form refused for its length is refused before the limit of
+    # wrong current passwords, as every other refusal of the form is.
+    |> validate_length(:password, max: 72, count: :bytes)
+  end
+
+  defp current_password_required(changeset, %__MODULE__{hashed_password: nil}), do: changeset
+
+  defp current_password_required(changeset, _person),
+    do: validate_required(changeset, [:current_password])
 
   defp validate_password(changeset, opts) do
     changeset

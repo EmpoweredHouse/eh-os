@@ -9,10 +9,37 @@ set:
   governance.host: ehos.example.com
 tests:
   # #1039: every pod EHOS's chart runs comes before any application's, whichever template adds it.
-  - it: gives every Deployment of the chart EHOS's own class
+  # D-271 (#3081): a pod made beside its old one, in a rolling update, waits for room rather than
+  # evict an application's pod; a pod made once its old one is gone takes its room back, evicting
+  # if it must.
+  # The two tests below select a Deployment by its strategy; one that named none would escape both.
+  - it: gives every Deployment of the chart a strategy
     documentSelector:
       path: kind
       value: Deployment
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - exists:
+          path: spec.strategy.type
+
+  - it: gives every Deployment of the chart that rolls its pods EHOS's class that evicts nothing
+    documentSelector:
+      path: spec.strategy.type
+      value: RollingUpdate
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - isKind:
+          of: Deployment
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: ehos-platform-waits
+
+  - it: gives every Deployment of the chart that is recreated EHOS's own class
+    documentSelector:
+      path: spec.strategy.type
+      value: Recreate
       matchMany: true
       skipEmptyTemplates: true
     asserts:
@@ -24,6 +51,17 @@ tests:
     documentSelector:
       path: kind
       value: DaemonSet
+      matchMany: true
+      skipEmptyTemplates: true
+    asserts:
+      - equal:
+          path: spec.template.spec.priorityClassName
+          value: ehos-platform
+
+  - it: gives every StatefulSet of the chart EHOS's own class
+    documentSelector:
+      path: kind
+      value: StatefulSet
       matchMany: true
       skipEmptyTemplates: true
     asserts:
@@ -69,6 +107,28 @@ tests:
           path: globalDefault
           value: false
         documentIndex: 2
+
+  # D-271: below EHOS's own class, so that a pod made once its old one is gone gets its room back
+  # before a rolling pod that waits, and above every workload, evicting nothing to start.
+  - it: places EHOS's rolling pods just below its own class, evicting nothing
+    template: templates/priority-classes.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-platform-waits
+        documentIndex: 3
+      - equal:
+          path: value
+          value: 999999
+        documentIndex: 3
+      - equal:
+          path: preemptionPolicy
+          value: Never
+        documentIndex: 3
+      - equal:
+          path: globalDefault
+          value: false
+        documentIndex: 3
 
   # #1039's review: what a kept database and an environment's workloads name stays with them.
   - it: keeps the classes on uninstall, as the databases that name them are kept

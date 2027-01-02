@@ -137,6 +137,137 @@ defmodule Ehos.ClusterCaseTest do
     end
   end
 
+  describe "what a wait for a deployment reads and says (#2797)" do
+    test "reads a row's names, state and a failure that holds the separator and lines" do
+      assert ClusterCase.deployment_row("isolation|ledger|failed|Ready: no | yes\nagain\n", "d") ==
+               {:ok, "failed", "Ready: no | yes\nagain", {"isolation", "ledger"}}
+
+      assert ClusterCase.deployment_row("production|ledger|active|\n", "d") ==
+               {:ok, "active", "", {"production", "ledger"}}
+    end
+
+    test "says there is no deployment when psql printed no row" do
+      assert ClusterCase.deployment_row("\n", "d1") == {:unread, "no deployment d1"}
+    end
+
+    test "keeps the pods it read last when a later read finds none or fails" do
+      one = {{"ehos-env-isolation", "pod/ledger-1"}, "ledger-1"}
+
+      assert ClusterCase.kept_pods([], {:pods, [one]}) == [one]
+      assert ClusterCase.kept_pods([one], :none) == [one]
+      assert ClusterCase.kept_pods([one], {:unread, "timed out"}) == [one]
+      assert ClusterCase.kept_pods([], {:unread, "timed out"}) == [{:unread, "timed out"}]
+      assert ClusterCase.kept_pods([], :none) == []
+    end
+
+    test "keeps a pod another read did not find, after the ones read now, four at most" do
+      pod = fn name -> {{"ehos-env-isolation", "pod/" <> name}, name} end
+      again = {{"ehos-env-isolation", "pod/ledger-1"}, "ledger-1 again"}
+
+      assert ClusterCase.kept_pods([pod.("ledger-1"), pod.("ledger-2")], {:pods, [again]}) ==
+               [again, pod.("ledger-2")]
+
+      assert ClusterCase.kept_pods([{:unread, "timed out"}], {:pods, [pod.("ledger-1")]}) ==
+               [pod.("ledger-1")]
+
+      kept = Enum.map(~w(a b c d), pod)
+
+      assert ClusterCase.kept_pods(kept, {:pods, [pod.("e")]}) == Enum.map(~w(e a b c), pod)
+    end
+
+    test "prints the kept pods' text, or nothing when it kept none" do
+      assert ClusterCase.pods_text([{{"n", "pod/a"}, "a"}, {:unread, "timed out"}]) ==
+               "a\ntimed out"
+
+      assert ClusterCase.pods_text([]) == nil
+    end
+
+    test "first reads the pods 30 s after the wait starts, on a clock below zero too" do
+      assert ClusterCase.pods_schedule(-576_460_752) == {-576_460_722, []}
+    end
+
+    test "reads the pods once a read is due, and then every 30 s" do
+      start = -576_460_752
+      one = {{"ehos-env-isolation", "pod/ledger-1"}, "ledger-1"}
+      read = fn -> {:pods, [one]} end
+
+      assert ClusterCase.pods_after(start, {start + 30, []}, read) == {start + 30, []}
+      assert ClusterCase.pods_after(start + 30, {start + 30, []}, read) == {start + 60, [one]}
+
+      assert ClusterCase.pods_after(start + 35, {start + 60, [one]}, fn -> :none end) ==
+               {start + 60, [one]}
+    end
+
+    test "leaves out a log line too long to print, whole, and keeps the others" do
+      long = String.duplicate("a", 8193)
+
+      assert ClusterCase.long_lines_out("start\n#{long}\nwhy it stopped\n") ==
+               "start\n[a line of 8193 bytes]\nwhy it stopped\n"
+
+      assert ClusterCase.long_lines_out(String.duplicate("b", 8192)) ==
+               String.duplicate("b", 8192)
+    end
+
+    test "fails with the last look and the pods it kept, each credential cut out" do
+      last = {:ok, "failed", "ProgressDeadlineExceeded", {"isolation", "ledger"}}
+      pods = ~s(ehos-env-isolation/pod/ledger-1\n{"msg":"connect","password":"KQ ZX"})
+
+      assert ClusterCase.not_reached("d1", "active", 600, last, pods) == """
+             d1 was not active within 600 s; last look: {:ok, "failed", "ProgressDeadlineExceeded"}
+             Its application's pods, as last seen while the wait went on:
+             ehos-env-isolation/pod/ledger-1
+             {"msg":"connect","password":"[password]"}\
+             """
+    end
+
+    test "says no pod was seen, and why the last look was unread" do
+      assert ClusterCase.not_reached("d1", "active", 60, {:unread, "no primary (1): x"}, nil) ==
+               """
+               d1 was not active within 60 s; last look: {:unread, "no primary (1): x"}
+               Its application's pods: none was seen while the wait went on.\
+               """
+    end
+  end
+
+  describe "what a script that fails says of the pods that were not ready (#2797)" do
+    test "finds the pods not ready, the one made last first, and not one deleted or finished" do
+      pods = %{
+        "items" => [
+          pod("ledger-1", "09:00", [%{"type" => "Ready", "status" => "False"}]),
+          pod("ledger-2", "09:10", [%{"type" => "Ready", "status" => "True"}]),
+          pod("ledger-3", "09:20", []),
+          put_in(pod("ledger-4", "09:30", []), ["metadata", "deletionTimestamp"], "10:00"),
+          put_in(pod("ledger-5", "09:40", []), ["status", "phase"], "Failed"),
+          put_in(pod("ledger-6", "09:50", []), ["status", "phase"], "Succeeded")
+        ]
+      }
+
+      assert ClusterCase.unready(Jason.encode!(pods)) == [
+               {"ehos-env-isolation", "pod/ledger-3"},
+               {"ehos-env-isolation", "pod/ledger-1"}
+             ]
+    end
+
+    test "finds none when kubectl printed no JSON" do
+      assert ClusterCase.unready("error: timed out") == []
+    end
+
+    test "fails with the script's message and the pods it kept, each credential cut out" do
+      assert ClusterCase.eval_failed("the candidate is failed", ~s(log "password":"KQ ZX")) == """
+             the candidate is failed
+             The applications' pods that were not ready, as last seen while the script ran:
+             log "password":"[password]"\
+             """
+    end
+
+    test "fails with the script's message alone when no pod was seen" do
+      assert ClusterCase.eval_failed("the candidate is failed", nil) == "the candidate is failed"
+
+      assert ClusterCase.eval_failed(~s(failed: password: "KQ ZX"), nil) ==
+               ~s(failed: password: "[password]")
+    end
+  end
+
   describe "what a failure message prints (#2228)" do
     test "cuts out a NATS seed of each kind, a JWT and a SCRAM verifier, and keeps the rest" do
       seeds = for kind <- [:operator, :account, :user], do: Nkey.new(kind)
@@ -448,4 +579,14 @@ defmodule Ehos.ClusterCaseTest do
                Jason.encode!(%{"m" => "password=[password] x"})
     end
   end
+
+  defp pod(name, made_at, conditions),
+    do: %{
+      "metadata" => %{
+        "name" => name,
+        "namespace" => "ehos-env-isolation",
+        "creationTimestamp" => "2026-12-23T#{made_at}:00Z"
+      },
+      "status" => %{"phase" => "Running", "conditions" => conditions}
+    }
 end

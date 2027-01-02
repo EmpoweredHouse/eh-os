@@ -39,10 +39,12 @@ defmodule Ehos.Licensing.Answer do
     {:ok, summary} =
       Repo.transact(fn ->
         :ok = Store.lock()
+        version = Store.version()
         {kids, refused_statements} = revoked_kids(answer.revoked_keys)
         jtis = revoked_jtis(answer.revoked_licenses)
         summary = licenses(answer.licenses, nil, now, server == License.issuer())
         :ok = enterprise_state(answer.enterprise_request, sent)
+        :ok = Store.received(version, :report)
 
         {:ok,
          %{
@@ -73,11 +75,20 @@ defmodule Ehos.Licensing.Answer do
       |> Node.context(sub, Store.revocations(), now)
       |> Map.merge(%{margin: 0, from_report: from_report})
 
+    rows = Store.licenses()
     {verified, refused} = verified(tokens, context)
+    stored_features = Map.new(rows, &{&1.jti, &1.features})
+    {narrower, verified} = Enum.split_with(verified, &narrower?(&1, stored_features))
+
+    Enum.each(
+      narrower,
+      &Logger.warning("Kept license #{&1.jti} as held: a token of it names fewer features")
+    )
+
     {stored, refused_stored} = Node.checked(Node.context(keys, sub, Store.revocations(), now))
     held = Queue.held(verified ++ stored, now)
     held_jtis = Enum.map(held, & &1.jti)
-    stored_tokens = Map.new(Store.licenses(), &{&1.token, &1.from_report})
+    stored_tokens = Map.new(rows, &{&1.token, &1.from_report})
 
     # A license held already, token for token, is not written again: an answer that brings nothing
     # new raises no version. One stored as from no report's answer is written again when a report's
@@ -93,8 +104,14 @@ defmodule Ehos.Licensing.Answer do
       ((Enum.map(stored, & &1.jti) -- held_jtis) ++ refused_stored) -- Enum.map(kept, & &1.jti)
 
     :ok = written(kept, Enum.uniq(dropped), kept_by, from_report)
-    %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused}
+    %{kept: kept, revoked_kids: [], revoked_jtis: [], refused: refused + length(narrower)}
   end
+
+  # D-269: a license signed again under a jti the installation stores only gains names; a
+  # narrower one is the answer to a report sent before the one that brought the wider token, since
+  # two reports can overlap, and the license server narrows a license only by revoking it (D-212).
+  defp narrower?(license, stored_features),
+    do: Map.get(stored_features, license.jti, []) -- license.features != []
 
   defp new?(stored_tokens, token, from_report) do
     case Map.fetch(stored_tokens, token) do

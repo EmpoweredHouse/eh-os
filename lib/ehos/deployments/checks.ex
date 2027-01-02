@@ -396,7 +396,7 @@ defmodule Ehos.Deployments.Checks do
   end
 
   # D-52, D-214: a deployment that puts another authority in force, or opens to an assistant what
-  # the deployment in force hides, needs what registering it needs.
+  # a deployment that may be in force hides, needs what registering it needs.
   @spec registers?(String.t(), [String.t()]) :: boolean()
   def registers?("unchanged", []), do: false
   def registers?(_authority_change, _opened), do: true

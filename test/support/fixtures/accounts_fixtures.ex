@@ -59,22 +59,23 @@ defmodule Ehos.AccountsFixtures do
   def set_password(person) do
     {:ok, {person, _expired_tokens}} =
       Accounts.update_person_password(Scope.for_person(person), %{
-        password: valid_person_password()
+        password: valid_person_password(),
+        # Asked for only of a person who has a password: this fixture's own.
+        current_password: valid_person_password()
       })
+
+    # The notice of the new password is the fixture's own, not what the test looks for.
+    receive do
+      {:email, %Swoosh.Email{subject: "A new password" <> _}} -> :ok
+    after
+      0 -> :ok
+    end
 
     person
   end
 
   # A link that changes the person's address to `email`, as the settings page mails it, made
   # without mailing or recording anything.
-  def generate_email_change_token(person, email) do
-    {encoded_token, person_token} =
-      Accounts.PersonToken.build_email_token(%{person | email: email}, "change:#{person.email}")
-
-    Ehos.Repo.insert!(person_token)
-    {encoded_token, person_token.token}
-  end
-
   def override_token_authenticated_at(token, authenticated_at) when is_binary(token) do
     Ehos.Repo.update_all(
       from(t in Accounts.PersonToken,
@@ -82,6 +83,21 @@ defmodule Ehos.AccountsFixtures do
       ),
       set: [authenticated_at: authenticated_at]
     )
+  end
+
+  @doc """
+  The token of a new session for `person`, signed in just now with the first factor `first`, as
+  they are now. It records no sign-in, which `Ehos.Accounts.generate_person_session_token/3`
+  does, so a test reads only the rows of what it does.
+  """
+  def person_session_token(person, first \\ :password) do
+    current = Accounts.get_person!(person.id)
+
+    {token, row} =
+      Accounts.PersonToken.build_session_token(Accounts.authenticated(current, first))
+
+    Ehos.Repo.insert!(row)
+    token
   end
 
   def generate_person_magic_link_token(person) do
@@ -103,13 +119,19 @@ defmodule Ehos.AccountsFixtures do
           client_id: Keyword.get(opts, :client_id, "ehosctl"),
           scope: ["openid"],
           auth_time: System.os_time(:second) - Keyword.get(opts, :ago, 0),
-          claims: %{"granted" => [], "sid" => nil}
+          claims: terminal_claims(Keyword.get(opts, :factors))
         },
         ttl: Keyword.get(opts, :ttl, 3 * 86_400)
       )
 
     issued
   end
+
+  # D-257: a terminal's sign-in from before EHOS recorded factors names none, and counts as one.
+  defp terminal_claims(nil), do: %{"granted" => [], "sid" => nil}
+
+  defp terminal_claims(%Accounts.Factors{} = factors),
+    do: %{"granted" => [], "sid" => nil, "factors" => Accounts.Factors.to_claims(factors)}
 
   @doc """
   A sign-in of `person` from an AI assistant (D-214) to `environment`, as the token endpoint keeps

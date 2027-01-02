@@ -17,7 +17,7 @@ bottom of the menu opens the account. Three objects have one row of tabs each:
 | --- | --- |
 | An application | Overview, Promotions, Environments, Previews, Access, Domains, Secrets, Logs, Settings |
 | The installation | Overview, Environments, Templates, Resources, Domains, AI assistant clients, License, Mail, Logs, Audit |
-| The account | Roles, Profile, Sign-ins, AI assistants, Credentials, Data sessions, Activity |
+| The account | Roles, Profile, Sign-ins, 2FA, AI assistants, Credentials, Data sessions, Activity |
 
 A place is written as a path: `Application › Secrets` is the Secrets tab of an application. A
 sub-object has a page of its own. Under a tab of an application or of the installation, the page
@@ -34,12 +34,14 @@ earlier address sends the browser to the new one (D-230).
 
 ## Pages
 
-| Route | LiveView | Place |
+| Route | LiveView or controller | Place |
 | --- | --- | --- |
 | `/` | `EhosWeb.PageController` | Home, with the cards "For you" and "Your applications" (Main), led by "No license is in force" while the installation waits for a license. A person without the console gets the page "Your applications" alone (No-console). |
 | `/account/profile` | `EhosWeb.PersonLive.Settings` | Account › Profile, with the name, the email, the password, the GitHub accounts and the theme (Account-Profile). |
 | `/account/sign-ins` | `EhosWeb.MySignInsLive` | Account › Sign-ins, with the terminals and the AI assistants (Account-Sign-ins). |
-| `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile. The link in the confirmation email opens it. |
+| `/account/second-factor` | `EhosWeb.PersonLive.Settings.SecondFactors` | Account › 2FA, with the passkeys and authenticator apps, a new authenticator app, a new passkey and new recovery codes. It opens only after a recent sign-in. |
+| `/account/second-factor/:token` | `EhosWeb.PersonLive.Settings.SecondFactors` | Account › 2FA, after the link that EHOS mails before the person sets up 2FA. The link shows that the person opens their mailbox. It works only in the browser session that asked for it. |
+| `/account/profile/confirm-email/:token` | `EhosWeb.PersonLive.Settings` | Account › Profile, led by the card that confirms a change of email address. The link in each confirmation email opens it. |
 | `/account/profile/theme` | `EhosWeb.SystemSettingsLive` | Account › Profile, the row "Theme" alone. This page asks for no recent sign-in (Account-Profile). |
 | `/people` | `EhosWeb.PeopleLive` | People, with search (People). `?edit=` becomes the page of a person (Person), and `?new` the form "Invite" in the head of the card. |
 | `/applications` | `EhosWeb.ApplicationsLive` | Applications, with "Register an application" in the head of the card (Applications). |
@@ -75,6 +77,7 @@ earlier address sends the browser to the new one (D-230).
 | `/domains/:name` | `EhosWeb.DomainLive` | The row of a domain on Application › Domains or on the domains of all applications, opened, with its DNS record (Domains). |
 | `/installation/assistant-clients` | `EhosWeb.AssistantClientsLive` | Installation › AI assistant clients (Inst-Assistants). |
 | `/installation/license` | `EhosWeb.LicenseLive` | Installation › License. |
+| `/installation/second-factor` | `EhosWeb.SecondFactorRequirementLive` | Installation › 2FA. |
 | `/bindings` | `EhosWeb.BindingsLive` | Application › Access for the role bindings in an application (Access, Access-0). The page of a person lists the role bindings of that person (Person). |
 | `/bindings/:principal` | `EhosWeb.BindingsLive` | The page of a person, its card "Roles", with People in its path (Person). For an agent, the page of the agent (Principal). `/people?edit=` holds the name and the card "Sign-in" of the same person. |
 | `/account/roles` | `EhosWeb.MyRolesLive` | Account › Roles, with your agents (Account-Roles). |
@@ -86,10 +89,12 @@ earlier address sends the browser to the new one (D-230).
 | `/ehos-yaml` | `EhosWeb.EhosYamlLive` | The page "Check an ehos.yaml", from "Your applications" on Home and from "Register an application" on Applications (EhosYaml). |
 | `/installation/audit` | `EhosWeb.AuditLive` | Installation › Audit, with the place and the decision as filters (Audit). Application › Overview opens it narrowed to the application (Audit-app). |
 | `/installation/logs` | `EhosWeb.PlatformLogsLive` | Installation › Logs, the same card as Application › Logs (Inst-Logs). |
-| `/people/log-in` | `EhosWeb.PersonLive.Login` | Stays as it is. A person who is not signed in sees it, without the menu. |
-| `/people/reauthenticate` | `EhosWeb.PersonLive.Login` | Stays as it is, as the sign-in page. |
-| `/people/log-in/:token` | `EhosWeb.PersonLive.Confirmation` | Stays as it is, as the sign-in page. |
-| `/people/reset-password` | `EhosWeb.PersonLive.ForgotPassword` | Stays as it is, as the sign-in page. |
+| `/installation/logs/security` | `EhosWeb.SecurityLogsLive` | Installation › Logs, with "Security" picked above the card: the same card, of the security logs (Inst-Logs). |
+| `/people/log-in` | `EhosWeb.LogInController` | Stays as it is. A person who is not signed in sees it, without the menu. |
+| `/people/reauthenticate` | `EhosWeb.LogInController` | Stays as it is, as the sign-in page. |
+| `/people/log-in/:token` | `EhosWeb.MailedLinkController` | Stays as it is, as the sign-in page. |
+| `/people/second-factor` | `EhosWeb.SecondFactorController` | Stays as it is, as the sign-in page. |
+| `/people/reset-password` | `EhosWeb.PasswordResetController` | Stays as it is, as the sign-in page. |
 | `/oauth/authorize` | `EhosWeb.SignInController` | Stays as it is: the consent of a person when an application or an AI assistant signs them in. |
 | `/oauth/authorize/continue` | `EhosWeb.SignInController` | Stays as it is: the link back to the application after sign-in. |
 | `/oauth/end_session` | `EhosWeb.SignInController` | Stays as it is: the question before an application signs a person out. |
@@ -103,6 +108,20 @@ or `JS.push`. The module is the one whose code sends the event.
 | Event | Module | Does | Place |
 | --- | --- | --- | --- |
 | `lv:clear-flash` | `EhosWeb.CoreComponents` | Closes a flash message. | Every page, the notices (Notices). |
+| `close_enterprise_warning` | `EhosWeb.EnterpriseWarning` | Closes the warning before the Enterprise license ends, for this person, until the next threshold; refused in the last 7 days and on the day of the lapse. | Every page of the console but License, the banner at the top (Notices). |
+| `start_phone` | `EhosWeb.PersonLive.Settings.SecondFactors` | Shows the QR code and the key of a new authenticator app. | Account › 2FA, the button "Add an authenticator app" or "Add another authenticator app" in the head of the list. |
+| `add_phone` | `EhosWeb.PersonLive.Settings.SecondFactors` | Adds the authenticator app with a code from it, and shows the recovery codes once when the person sets up 2FA. | Account › 2FA, the form of a new authenticator app. |
+| `start_passkey` | `EhosWeb.PersonLive.Settings.SecondFactors` | Shows the form of a new passkey, with the warning about a shared account of a computer. | Account › 2FA, the button "Add a passkey" in the head of the list. |
+| `passkey_options` | `EhosWeb.PersonLive.Settings.SecondFactors` | Gives the browser the challenge of a new passkey, which the page keeps. | Account › 2FA, "Add passkey" in the form of a new passkey. |
+| `add_passkey` | `EhosWeb.PersonLive.Settings.SecondFactors` | Adds the passkey that the browser made, and shows the recovery codes once when the person sets up 2FA. | Account › 2FA, the form of a new passkey, after the device asked for a fingerprint, a face or a PIN. |
+| `passkey_failed` | `EhosWeb.PersonLive.Settings.SecondFactors` | Says why the browser made no passkey. | Account › 2FA, the form of a new passkey. |
+| `mail_link` | `EhosWeb.PersonLive.Settings.SecondFactors` | Mails the person a link that shows they open their mailbox, before the person sets up 2FA. | Account › 2FA, the notice above an empty list. |
+| `use_code` | `EhosWeb.PersonLive.Settings.SecondFactors` | Checks a code from a people manager that shows the person opens their mailbox, before the person sets up 2FA. | Account › 2FA, the form "Code for your mailbox" in the notice above an empty list. |
+| `edit_name` | `EhosWeb.PersonLive.Settings.SecondFactors` | Opens the form that names an authenticator app or a passkey again. | Account › 2FA, "Rename" in the row of a factor. |
+| `rename` | `EhosWeb.PersonLive.Settings.SecondFactors` | Names an authenticator app or a passkey again. | Account › 2FA, the form that "Rename" opens. |
+| `cancel` | `EhosWeb.PersonLive.Settings.SecondFactors` | Closes the form of a new authenticator app, of a new passkey or of a name, and changes nothing. | Account › 2FA, "Cancel" in either form. |
+| `remove` | `EhosWeb.PersonLive.Settings.SecondFactors` | Removes an authenticator app or a passkey, after a confirmation, and signs out the other sessions. | Account › 2FA, "Remove authenticator app" or "Remove passkey" in the row of a factor. |
+| `new_recovery_codes` | `EhosWeb.PersonLive.Settings.SecondFactors` | Makes new recovery codes, shows them once, and ends the old ones. | Account › 2FA, the foot of the list. |
 | `end_data_session` | `EhosWeb.DataSessionComponents` | Ends a data session. | The page of an environment, the card "Data sessions" (Environment). Account › Data sessions (Account-Data). |
 | `parked` | `EhosWeb.EnvironmentComponents` | Delivers a parked message again, or drops it. | The card "Parked messages" on the page of an environment and of a shared environment (Environment, Platform-Environment). |
 | `shown` | `EhosWeb.EnvironmentComponents` | Tells the page whether the browser shows its tab: when the page opens, after a reconnect, and when it changes. A page in a hidden tab reads nothing from the cluster. | Sent by the browser, not by a person, on the page of an environment and of a shared environment (Environment, Platform-Environment). |
@@ -126,7 +145,7 @@ or `JS.push`. The module is the one whose code sends the event.
 | `remove_service_entry` | `EhosWeb.ApplicationLive.ServiceEntries` | Removes that copy. | Application › Previews, the card of the environment template (Previews-12). |
 | `set_role_entry` | `EhosWeb.ApplicationLive.TemplateEntries` | Sets a role entry of an environment template. | Application › Previews, the card of the environment template (Previews-12). |
 | `remove_role_entry` | `EhosWeb.ApplicationLive.TemplateEntries` | Removes a role entry. | Application › Previews, the card of the environment template (Previews-12). |
-| `agree_template_people` | `EhosWeb.ApplicationLive.TemplateEntries` | Agrees that previews from an environment template read the people. | Application › Previews, the card of the environment template (Previews-12). |
+| `agree_template_people` | `EhosWeb.ApplicationLive.TemplateEntries` | Agrees how far previews from an environment template read the people: whose people they list, and whether they check capabilities. | Application › Previews, the card of the environment template (Previews-12). |
 | `withdraw_template_people` | `EhosWeb.ApplicationLive.TemplateEntries` | Withdraws that standing people agreement. | Application › Previews, the card of the environment template (Previews-12). |
 | `validate` | `EhosWeb.ApplicationsLive` | Checks the manifest file that a person chose. | Applications, the form "Register an application" (Applications). |
 | `upload` | `EhosWeb.ApplicationsLive` | Registers an application from its manifest. | Applications, the form "Register an application" (Applications). |
@@ -142,6 +161,8 @@ or `JS.push`. The module is the one whose code sends the event.
 | `open_enterprise_page` | `EhosWeb.LicenseLive` | Signs the address of the license server's page to ask for Enterprise, which the tab that "Ask for Enterprise" opened then shows. | Installation › License, "Enterprise". |
 | `enterprise_page_returned` | `EhosWeb.LicenseLive` | When the person comes back to the console's tab within the hour after "Ask for Enterprise", sends a report once, so a request sent there shows. | Installation › License, "Enterprise". |
 | `enterprise_tab_blocked` | `EhosWeb.LicenseLive` | Says that the browser blocked the tab of "Ask for Enterprise", and what to do; EHOS signs nothing. | Installation › License, "Enterprise". |
+| `require` | `EhosWeb.SecondFactorRequirementLive` | Requires 2FA of every person from the day chosen, or moves the day. | Installation › 2FA, the form of the day. |
+| `turn_off` | `EhosWeb.SecondFactorRequirementLive` | Turns the requirement of 2FA off, after a question. | Installation › 2FA, while a day is set. |
 | `draft` | `EhosWeb.BindingsLive` | Updates the roles offered while a person fills the form. | The form "Give a role" on Application › Access and on the page of a person (Access, Person). |
 | `bind` | `EhosWeb.BindingsLive` | Gives a role, or extends a role binding that ends. | "Give a role", and "Extend" on the row of a role binding (Access, Person). |
 | `unbind` | `EhosWeb.BindingsLive` | Takes a role binding away. | The row of a role binding on Application › Access and on the page of a person (Access, Person). |
@@ -193,21 +214,21 @@ or `JS.push`. The module is the one whose code sends the event.
 | `enable` | `EhosWeb.PeopleLive` | Enables a disabled person. | The page of a person, the card "Sign-in" (Person). |
 | `reset_password` | `EhosWeb.PeopleLive` | Sends a link to set a new password. A person who has not joined gets a new invitation link, and the button says "Send invitation again". | The page of a person, the card "Sign-in" (Person). |
 | `sign_out_terminals` | `EhosWeb.PeopleLive` | Signs a person out on every terminal. | The page of a person, the card "Sign-in" (Person). |
+| `give_mailbox_code` | `EhosWeb.PeopleLive` | Gives a person a code in place of a lost mailbox, and shows it once. | The page of a person, the card "Sign-in", "Give code" (Person). |
+| `remove_second_factors` | `EhosWeb.PeopleLive` | Resets the 2FA of a person, after a lost phone: removes their passkeys, authenticator apps and recovery codes, and ends their sessions. | The page of a person, the card "Two-factor authentication (2FA)", "Reset 2FA" (Person). |
+| `count_again` | `EhosWeb.PeopleLive` | Lets a person enter their 2FA codes again, after too many wrong codes. | The page of a person, the card "Two-factor authentication (2FA)", "Allow codes again" (Person). |
+| `give_second_factor_code` | `EhosWeb.PeopleLive` | Gives a person a code for a new password and to set up 2FA, where EHOS sends no mail, and shows it once. | The page of a person, the card "Two-factor authentication (2FA)", "Give code" (Person). |
 | `disable` | `EhosWeb.PeopleLive` | Disables a person. | The page of a person, the card "Sign-in" (Person). |
 | `search` | `EhosWeb.PeopleLive` | Shows only the people whose name or email holds the text typed. | People, the search in the head of the card, past 8 rows (People). |
-| `agree` | `EhosWeb.PeopleLive` | Agrees that an application reads the people. | The page of an environment, the card "Agreements" (Environment). |
+| `agree` | `EhosWeb.PeopleLive` | Agrees how far an application reads the people: whose people it lists, and whether it checks capabilities. | The page of an environment, the card "Agreements" (Environment). |
 | `withdraw` | `EhosWeb.PeopleLive` | Withdraws that agreement. | The page of an environment, the card "Agreements" (Environment). |
-| `validate` | `EhosWeb.PersonLive.Confirmation` | Checks the form of an invited person. | Stays on the sign-in page. |
-| `join` | `EhosWeb.PersonLive.Confirmation` | Accepts the invitation. | Stays on the sign-in page. |
-| `submit` | `EhosWeb.PersonLive.Confirmation` | Signs in with the link. | Stays on the sign-in page. |
-| `submit` | `EhosWeb.PersonLive.ForgotPassword` | Asks for a link to set a new password. | Stays on the sign-in page. |
-| `submit_magic` | `EhosWeb.PersonLive.Login` | Asks for a sign-in link by email. | Stays on the sign-in page. |
-| `submit_password` | `EhosWeb.PersonLive.Login` | Signs in with a password. | Stays on the sign-in page. |
 | `update_name` | `EhosWeb.PersonLive.Settings.Profile` | Changes your name. | Account › Profile, the row "Name" (Account-Profile). |
 | `validate_email` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new email while you type it. | Account › Profile, the row "Email" (Account-Profile). |
-| `update_email` | `EhosWeb.PersonLive.Settings.Profile` | Changes your email. | Account › Profile, the row "Email" (Account-Profile). |
+| `update_email` | `EhosWeb.PersonLive.Settings.Profile` | Asks to change your email. EHOS mails a link to the old address and to the new address. | Account › Profile, the row "Email" (Account-Profile). |
+| `confirm_email_code` | `EhosWeb.PersonLive.Settings.Profile` | Confirms a change of your email with a code from a people manager, in place of the old mailbox. | Account › Profile, the row "Email", while a change waits (Account-Profile). |
+| `confirm_email` | `EhosWeb.PersonLive.Settings.Profile` | Confirms a change of your email from the mailbox whose link opened the page. | Account › Profile, the card "Confirm the change of your email address" (Account-Profile). |
 | `validate_password` | `EhosWeb.PersonLive.Settings.Profile` | Checks a new password while you type it. | Account › Profile, the row "Password" (Account-Profile). |
-| `update_password` | `EhosWeb.PersonLive.Settings.Profile` | Changes your password. | Account › Profile, the row "Password" (Account-Profile). |
+| `update_password` | `EhosWeb.PersonLive.Settings.Profile` | Changes your password. If you have a password, it asks for the current one. | Account › Profile, the row "Password" (Account-Profile). |
 | `sign_out_terminal` | `EhosWeb.PersonLive.Settings.SignIns` | Signs out one terminal. | Account › Sign-ins, "Sign out" on the row of the terminal (Account-Sign-ins). |
 | `request` | `EhosWeb.PromotionsLive` | Asks to promote a candidate to production, again in place of the request of another person, or to break readers on purpose. | The notices above the versions on Application › Promotions (Releases). |
 | `request` | `EhosWeb.ApplicationLive.NextStep` | Asks to promote the newest build's candidate to production. | "Ask to promote it to <environment>" in the card "Newest build" at the top of Application › Promotions (Releases). |
@@ -248,33 +269,38 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `client-error` | `/` | The notices on every page (Notices). | the console cannot reach the server, reconnecting |
 | `server-error` | `/` | The notices on every page (Notices). | something went wrong, reconnecting |
 | `no-license` | `/` | Home, the first section, "No license is in force", with a button to Installation › License for whoever may open it (Main). | for everyone who opens the console while the chart sets the address of the license server and no license is in force, the button for whoever may open Installation › License, a note for everyone else that an administrator registers the installation |
+| `enterprise-warning` | `/` | The banner at the top of every page of the console but Installation › License and the account's pages: the Enterprise license ends, or ended, and what then adds nothing new (Notices). | for everyone from 30 days before the end until 30 days after it, with the error border in the last 7 days and on the day of the lapse; the link to Installation › License for whoever may install a license, a note for everyone else; the button that closes it, except in the last 7 days and on the day of the lapse |
 | `enterprise-notice` | `/` | Home, "Enterprise ends on …" or "Enterprise has ended", with a button to Installation › License for whoever may open it (Main). | for everyone who opens the console from 60 days before the Enterprise license ends, with the error border from 14 days before, and after it ended until a new Enterprise license is in force; the button for whoever may open Installation › License, a note for everyone else that an administrator renews Enterprise |
 | `for-you` | `/` | Home, the card "For you": the first 5 decisions, then the 5 newest failed deployments and the 5 ephemeral environments that end soonest, each with how many more there are, and "Show all decisions" to the full list (Main, Main-1, Main-0). | promotions that wait, agreements to hosts that wait, a deployment that failed in one of your applications until a later one succeeds there or for 7 days, an ephemeral environment of your applications in the last quarter of its life with the time left and Extend, nothing waits |
 | `your-applications` | `/` | Home, the card "Your applications" (Main, Main-1, Main-0). | your roles in each application and where, what runs in production, the open previews and the last deployment, nothing deployed, never deployed, a link to the page of the application when you may open it, no roles, all applications |
+| `too-many-calls` | `/` | The page a visitor gets in place of any page, once their network address sent too many requests without a sign-in. | how long to wait |
 | `no-console` | `/` | The page of a person without the console (No-console). | your applications, no applications, account settings, sign out |
 | `no-console-applications` | `/` | The page of a person without the console, the card "Applications" (No-console). | the applications, no applications |
 | `application-continue` | `/` | The page that continues to an application after sign-in (No-console). | the application, its link |
+| `second-factors` | `/account/second-factor` | Account › 2FA, a list with a row for each passkey and authenticator app, a new authenticator app, a new passkey and the recovery codes. | no passkeys or authenticator apps, as many as EHOS accepts, the mailbox needed before the person sets up 2FA, the code from a people manager without mail, the QR code of a new authenticator app, the form of a new passkey with its warning, a browser without passkeys, the recovery codes shown once |
 | `theme` | `/account/profile/theme` | Account › Profile, the row "Theme" alone (Account-Profile). | your system, light, dark |
-| `profile` | `/account/profile` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
+| `confirm-email-change` | `/account/profile/confirm-email/:token` | Account › Profile, a card above the profile that shows a change of email address and confirms it (Account-Profile). | from the old address, from the new address |
+| `profile` | `/account/profile` | Account › Profile, a card with a row for the name, the email, the password, GitHub and the theme (Account-Profile). | the email needs mail, the current password for a person who has one, a change of email that waits, with the code field while the old address has not confirmed, the errors of each form, GitHub for a person who may open the console, your system, light, dark |
 | `terminals` | `/account/sign-ins` | Account › Sign-ins, the card "Terminals" (Account-Sign-ins). | signed in at, how long a sign-in lasts, no terminals |
 | `people` | `/people` | People, a table card with search (People). | invited, joined, disabled for a people manager, the mail is off with the link shown once, the column "Roles in" with the places where the reader manages role bindings, for whoever manages them |
-| `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, with "Send invitation again", joined, disabled, invited by an application, no mail, your own page without the card |
+| `sign-in` | `/people` | The page of a person, the card "Sign-in" (Person). | invited, with "Send invitation again", joined, with "Give code" and the code shown once, disabled, invited by an application, no mail, your own page without the card |
+| `second-factor` | `/people` | The page of a person, the card "Two-factor authentication (2FA)" (Person). | with 2FA, without it, no mail with "Give code" and the code shown once, disabled or invited without the card, your own page without the card |
 | `person-github` | `/people` | The page of a person, the card "GitHub", for a people manager, at `?edit=` and at `/bindings/:principal` (Person). | the GitHub accounts linked to the person, how each was proved, no GitHub accounts |
-| `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and no longer asked |
+| `reading-requests` | `/people` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks, agreed, agreed and not in use |
 | `applications` | `/applications` | Applications, a table card (Applications). | kind (application or utility service), what runs in production, the open previews and the last deployment, nothing deployed, never deployed, no applications, the upload errors, the reasons the manifest is refused |
 | `next-step` | `/applications/:name` | Application › Overview and Application › Promotions, the card "Newest build" at the top, for a reader of the tab Promotions: the newest build that is not of a pull request, and its next step on the way to production (Application, Releases). | runs nowhere with "Deploy it", starts, a candidate with "Ask to promote it" (Promotions) or "Promote it", which opens Promotions (Overview), a candidate the reader cannot promote, a promotion that waits with "Review the promotion", approved, none when production runs it |
 | `in-production` | `/applications/:name` | Application › Overview, the card "Production environments", for a reader of the tab Promotions (Application). | one row for each production environment: what it runs, the same version as the one above, how long ago and by whom, a promotion that waits, all versions and promotions, no production environment |
 | `production-card` | `/applications/:name/promotions` | Application › Promotions, the card "Production environments" above the versions (Releases). | as `in-production` |
 | `waiting` | `/applications/:name` | Application › Overview, the card "Waiting for a decision", for a reader of the tab Promotions, when something waits (Application). | each promotion that waits for approval, review it, each candidate with no promotion asked for, ask to promote it |
 | `ephemeral` | `/applications/:name` | Application › Overview, the card "Ephemeral environments", one line each (Application). | what runs there, nothing, when it expires, all environments, no ephemeral environments |
-| `application-environments` | `/applications/:name/environments` | Application › Environments, a table card: production first, then the ephemeral environments (Application). | the image in force, nothing deployed, the state, when an ephemeral environment expires, no environments |
+| `application-environments` | `/applications/:name/environments` | Application › Environments, a table card: production first, then the ephemeral environments (Application). | the image of the current deployment, nothing deployed, the state, when an ephemeral environment expires, no environments |
 | `builds` | `/applications/:name/promotions` | Application › Promotions, the versions (Builds). | the 50 newest and each build that runs as a candidate, a candidate by hand, deploying, candidate, promotion asked for, approved and deploying, in production, the ref filter, no builds, no builds from that ref, removing, the OpenAPI document of a utility service, by email, the details of a version: what GitHub's token named and the short image |
-| `roles-in-force` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | the version in force in each environment, how it came there, activated by hand, no environments |
-| `all-versions` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | latest, in force, deployed, how it arrived, what changed, the roles and hosts of a version, no versions |
-| `in-force` | `/applications/:name/environments/:environment` | The page of an environment, the card of the deployment in force (Environment). | image, manifest, source, state, waits for a database outside the installation, contracts, promotion, addresses, no address, no deployment |
+| `roles-in-force` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | the current version in each environment, how it came there, activated by hand, no environments |
+| `all-versions` | `/applications/:name/access` | Application › Access, the card "Roles and their versions" (Access-Roles). | latest, current, deployed, how it arrived, what changed, the roles and hosts of a version, no versions |
+| `in-force` | `/applications/:name/environments/:environment` | The page of an environment, the card of the current deployment (Environment). | image, manifest, source, state, waits for a database outside the installation, contracts, promotion, addresses, no address, no deployment |
 | `before` | `/applications/:name/environments/:environment` | The page of an environment, the card "Before" (Environment). | refused, the failure, replaced by a new secret version, the promotion, no other deployments |
 | `sign-in-requests` | `/applications/:name/environments/:environment` | The page of an environment, the card "Agreements", the rows of sign-in (Environment). | asks, agreed, agreed and no longer asked |
-| `people-reading` | `/applications/:name/environments/:environment` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks and not agreed, agreed, agreed and no longer asked, from an environment template |
+| `people-reading` | `/applications/:name/environments/:environment` | The page of an environment, the card "Agreements", the row "Read the people" (Environment). | asks and not agreed, agreed, agreed and not in use, from an environment template |
 | `mail-sending` | `/applications/:name/environments/:environment` | The page of an environment, the card "Agreements", the row "Send mail to people" (Environment). | asks and not agreed, agreed with its level, the reply domains |
 | `service-callers` | `/applications/:name/environments/:environment` | The page of an environment of a utility service, the card "Callers" (Environment). | asks, agreed, withdrawn, no callers |
 | `services-called` | `/applications/:name/environments/:environment` | The page of an environment, the card "Utility services" that it calls (Environment). | the 6 states of the two sides, the address variable, from an environment template, the hosts |
@@ -287,6 +313,7 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `service-entries` | `/applications/:name/previews` | Application › Previews, the card "Utility services" of the environment template shown; on a utility service, the card of its copies in other applications' previews, with "Add a service entry" in its head (Previews-12). | the source, the hosts, the side, copies in the previews of other applications, no environment templates, no production |
 | `log-lines` | `/applications/:name/logs` | Application › Logs, the card of logs, with "Follow logs" in its head and the filters under it (Logs). | the text filter, the deployment filter, following with each new line at the top, refused, no lines, older |
 | `log-lines` | `/installation/logs` | Installation › Logs, the same card of logs (Inst-Logs). | the part of EHOS as the filter, following with each new line at the top, refused, no lines, older |
+| `log-lines` | `/installation/logs/security` | Installation › Logs, "Security", the same card of logs (Inst-Logs). | following with each new line at the top, refused, no lines, older |
 | `production` | `/applications/:name/promotions` | Application › Promotions, one sentence for each production environment (Releases). | what it runs, nothing runs, a promotion waits, shown only to a person who acts there |
 | `promotions` | `/applications/:name/promotions` | Application › Promotions, the latest promotions (Releases). | waiting, approved, refused with the reason, withdrawn, self-approved, four eyes off, no promotions |
 | `promotion-review` | `/applications/:name/promotions/:id` | The page of a promotion (Promotion, Promotion-open, Promotion-blocked, Promotion-decided). | each blocking state, try it, the comparison is missing, the same commit, the mail relay, the grants changed, the AI assistants opened earlier, cannot see production, decided |
@@ -340,12 +367,13 @@ states, notices and empty sentences that the section shows today. The rebuild ke
 | `known-assistants` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the known clients (Inst-Assistants). | allowed, not allowed, the host is not named, listed as the other kind |
 | `add-assistant-client` | `/installation/assistant-clients` | Installation › AI assistant clients, "List another client" in the head of the card (Inst-Assistants). | the allowed hosts, the warning about a program on the computer |
 | `assistant-clients` | `/installation/assistant-clients` | Installation › AI assistant clients, the card of clients, its rows of the clients listed by address (Inst-Assistants). | listed, no AI assistant clients |
-| `license` | `/installation/license` | Installation › License, the identifier of the installation, its state and the license in force. | unregistered, Community, Enterprise, Enterprise ended; Enterprise until, when a later Enterprise license moves the end; Renewal: renew now, opens on a day, ended and ask again, or, without a license server or a report, install the next license from a file |
+| `license` | `/installation/license` | Installation › License, the identifier of the installation, its state and the license in force. | unregistered, Community, Enterprise, Enterprise ended; Enterprise ends, with the days left, counting the Enterprise licenses that follow; the warning before the end and each lapse; Renewal: renew now, opens on a day, ended and ask again, or, without a license server or a report, install the next license from a file |
 | `licenses` | `/installation/license` | Installation › License, the card of the licenses that the installation holds, right after the license in force. | licenses, no licenses |
 | `license-server` | `/installation/license` | Installation › License, "License server", under the card of the licenses: its address and the registration. | no license server, Register the installation while no license is in force, registered, a license in force with no registration, registration pending with its code, registration ended |
 | `license-advanced` | `/installation/license` | Installation › License, "Advanced", closed, at the end of the page: Check now and Register again, each with what it does, the facts of the report and the last report. | Check now and Register again while a license is in force, full report, only its minimum with the ehosctl commands that change it, the next report, the last report with its result, its content as JSON and the signed report to copy, no report sent |
 | `license-enterprise` | `/installation/license` | Installation › License, "Enterprise", a panel after "License server": the state of the Enterprise request as a timeline with the promised times, and "Ask for Enterprise", which opens the license server's page in a new tab. | no request, the next step under a Community license, waiting for a decision, accepted, terms agreed, licensed, closed with a reason, an open request, not registered, a license that allows no report; in force until a day, with the features, and Renew Enterprise from 60 days before the end, or the day the renewal opens; ended, with Ask for Enterprise; a renewal waiting or closed while Enterprise is in force |
 | `install-license-form-section` | `/installation/license` | Installation › License, "Install a license" in the head of the card. | a file chosen, refused |
+| `second-factor-requirement` | `/installation/second-factor` | Installation › 2FA: whether EHOS requires 2FA of every person and from which day, how many people it covers have no 2FA, after the Enterprise license ended how many it does not cover and why, and the form that sets, moves or turns off the day. | off, a day ahead, in force; after the license ended, with a day that had come or not; without an Enterprise license that names the feature, why it is off and the button that turns it on stopped; an administrator without 2FA of their own |
 | `principals` | `/bindings` | Application › Access, a table card with a column "Role" (Access, Access-0). | the role bindings of each person and agent, no one |
 | `principal-scopes` | `/bindings/:principal` | The page of a person or an agent, the card "Roles" (Person, Principal). | ends, granted by, from an environment template, the reason, role gone, beyond its owner, ended, extend, bound already, no role bindings, you cannot bind a role to them |
 | `bind-form` | `/bindings/:principal` | "Give a role" in the head of the card "Roles" (Person, Access). | included already, the duration and the reason for data roles in production, a database outside the installation |

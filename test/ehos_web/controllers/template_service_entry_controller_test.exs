@@ -94,10 +94,12 @@ defmodule EhosWeb.TemplateServiceEntryControllerTest do
              |> post_as.(%{"service" => c.service, "source" => c.production.name})
              |> json_response(403)
 
-    assert %{"error" => "not_production"} =
+    assert %{"error" => "not_production", "message" => message} =
              c.deployer
              |> post_as.(%{"service" => c.service, "source" => "nowhere"})
              |> json_response(409)
+
+    assert message =~ "copies the service from the active version in a production environment"
 
     assert %{"error" => "not_production"} =
              c.deployer |> post_as.(%{"service" => c.service}) |> json_response(409)

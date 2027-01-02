@@ -82,7 +82,8 @@ given in advance ([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bind
 
 - role bindings from the role entries that still pass their checks, when a version is first in
   force there;
-- the people agreement, when a person deploys there a version that asks to read people.
+- the people agreement, with the same parts, when a person deploys there a version that asks to
+  read people. What that version asks still bounds what it reads.
 
 It gets neither if the person who made the environment opted out, with `--no-role-bindings`, the
 console or the API. It does not get the people agreement if the person who gave it in advance no
@@ -174,10 +175,6 @@ may approve the application's releases agreed to those hosts ([D-188](../../adr/
   person's deployment replaces it, its pods run until their grace period ends, and the people
   agreement does not refuse their reads
   ([#1478](https://github.com/EmpoweredHouse/eh-os/issues/1478)).
-
-- **A real application cannot send a seed yet.** ehos_contract's generator does not write the
-  version of the application manifest that carries one
-  ([EmpoweredHouse/ehos_contract#306](https://github.com/EmpoweredHouse/ehos_contract/issues/306)).
 
 ## Where the detail is
 

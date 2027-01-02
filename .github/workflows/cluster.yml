@@ -7,8 +7,8 @@ name: Cluster
 # and the tag waits for it. What a shard runs and the tokens it holds are the same for both callers.
 #
 # GitHub checks the permissions of every job here against the calling job's, a skipped job's too,
-# so a caller grants `contents: read`, `packages: read` (the Cluster job's) and `actions: write`
-# (the ehos-ledger job's, below). A job of a called workflow is named after the calling job:
+# so a caller grants `contents: read` and `packages: read` (the Cluster job's), and nothing more. A
+# job of a called workflow is named after the calling job:
 # `<caller> / Cluster (core 1 of 2)`, which release.yml and ci.yml's Cluster plan read.
 on:
   workflow_call:
@@ -27,16 +27,13 @@ on:
         required: false
         type: boolean
         default: false
+      k3s:
+        description: "A k3s, vX.Y.Z-k3sN, to run instead of the one ehos_platform pins: the oldest Kubernetes a release names (D-268), proved by one shard alone"
+        required: false
+        type: string
+        default: ""
 
 permissions: {}
-
-env:
-  # The commit of ehos-ledger Stage 7's closing test runs `ehosctl verify` on (below), whose
-  # locked packages pass the `mix hex.audit` that verify runs from ehosctl 0.29.0 on
-  # (EmpoweredHouse/ehos-ledger#13, #14, #15, #16, #17, #18, #19, #21, #24, #25, #26, #27,
-  # #28, #29). From #20 on it is built on ehos_contract 0.16.0, whose tasks `verify` runs
-  # from ehosctl 0.49.0 on.
-  EHOS_LEDGER_COMMIT: 6de5f85898c01d810c4a05762b61f4d895aab1a3
 
 jobs:
   # D-183: the core is `mix test --only cluster` split by file into partitions; the full run adds a
@@ -53,6 +50,7 @@ jobs:
         name: Choose the shards
         env:
           FULL: ${{ inputs.full }}
+          K3S: ${{ inputs.k3s }}
           REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
@@ -73,7 +71,14 @@ jobs:
             {"name": "failover 2 of 2", "only": "cluster_failover", "partition": "2", "partitions": "2", "timeout": "600000"},
             {"name": "full", "only": "cluster_full", "partition": "", "partitions": "", "timeout": "600000"},
             {"name": "public certificates", "only": "public_certificates", "partition": "", "partitions": "", "timeout": "1200000"}]'
-          if [[ "$FULL" == true ]]; then
+          # D-268: on the oldest Kubernetes a release names, EHOS ready (`up`), a deployment, and the
+          # isolation policy made again, where the fault of D-148 showed.
+          oldest='[
+            {"name": "oldest Kubernetes", "only": "cluster", "also": "cluster_full", "partition": "", "partitions": "", "timeout": "600000",
+             "files": "test/cluster/first_deployment_test.exs test/cluster/environment_isolated_again_test.exs"}]'
+          if [[ -n "${K3S:-}" ]]; then
+            shards=$(jq -c -n --argjson oldest "$oldest" '$oldest')
+          elif [[ "$FULL" == true ]]; then
             shards=$(jq -c -n --argjson core "$core" --argjson tiers "$tiers" '$core + $tiers')
           else
             shards=$(jq -c -n --argjson core "$core" '$core')
@@ -144,74 +149,13 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
-  # #1879: ehos-ledger, which is private, for the `:cluster_full` shard, where Stage 7's closing
-  # test runs `ehosctl verify` on it. This job alone holds `actions: write`, which starts the CI
-  # token workflow on main and deletes its artifact (D-197, .github/actions/ci-token), and the
-  # token, which reads ehos-ledger alone for an hour. It runs no `mix` and reads no code of the
-  # commit under test but the token action, at the run's own commit: the checkout of eh-os may be
-  # of another commit, which may lack it or ask in another way. What leaves it is ehos-ledger's
-  # checkout at its pinned commit, as an artifact for a day, which whoever may read this
-  # repository's runs may download; today they may all read ehos-ledger. Pull requests from forks
-  # and from Dependabot cannot start ci-token.yml, and this job fails for them. At a commit, as
-  # every other input of the Cluster job is pinned: a change to ehos-ledger reaches eh-os's CI when
-  # EHOS_LEDGER_COMMIT moves, not on a pull request about something else.
-  ehos-ledger:
-    name: ehos-ledger
-    needs: shards
-    if: contains(needs.shards.outputs.shards, 'cluster_full')
-    runs-on: ubuntu-24.04
-    # Up to 5 minutes wait for the token.
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      actions: write
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          path: .ci-token
-          sparse-checkout: .github/actions/ci-token
-          persist-credentials: false
-
-      - id: token
-        uses: ./.ci-token/.github/actions/ci-token # zizmor: ignore[self-repository]
-        with:
-          github-token: ${{ github.token }}
-
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: EmpoweredHouse/ehos-ledger
-          ref: ${{ env.EHOS_LEDGER_COMMIT }}
-          token: ${{ steps.token.outputs.token }}
-          path: ehos-ledger
-          persist-credentials: false
-
-      # As a tarball, which keeps the checkout's `.git` and each file's mode; an artifact of the
-      # directory would leave out its hidden files.
-      - name: Pack ehos-ledger
-        run: tar -czf "$RUNNER_TEMP/ehos-ledger.tar.gz" -C ehos-ledger .
-
-      # A re-run of this job replaces the artifact its first attempt left. The full shard downloads
-      # it by the id this job outputs, which no other job of the run can change: any job may replace
-      # an artifact of a given name, and the replacement has a new id.
-      - id: upload
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: ehos-ledger
-          path: ${{ runner.temp }}/ehos-ledger.tar.gz
-          retention-days: 1
-          if-no-files-found: error
-          overwrite: true
-
   # ROADMAP Stage 3's "done when": one command brings up a local cluster with EHOS installed from
   # its distribution and reachable in a browser. Each shard runs exactly that command. It runs
   # when the Events applications are made or not needed: a shard whose tier needs them, and they
   # were not made, stops at once (below).
   cluster:
     name: Cluster (${{ matrix.name }})
-    needs: [shards, events-apps, ehos-ledger]
+    needs: [shards, events-apps]
     if: ${{ !cancelled() && needs.shards.result == 'success' }}
     strategy:
       fail-fast: false
@@ -252,15 +196,6 @@ jobs:
           RESULT: ${{ needs.events-apps.result }}
         run: |
           echo "::error::The job Events applications ended $RESULT: the tests of events and of the MCP server have no applications to deploy"
-          exit 1
-
-      # #1879: ehos-ledger's checkout, which the job ehos-ledger made, for the full shard.
-      - name: ehos-ledger was checked out
-        if: matrix.only == 'cluster_full' && needs.ehos-ledger.result != 'success'
-        env:
-          RESULT: ${{ needs.ehos-ledger.result }}
-        run: |
-          echo "::error::The job ehos-ledger ended $RESULT: Stage 7's closing test has no ehos-ledger to verify"
           exit 1
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -355,123 +290,18 @@ jobs:
           path: _build/ehosctl
           key: ${{ steps.ehosctl-cache.outputs.cache-primary-key }}
 
-      # D-183: ehos-ledger's steps, to `ehosctl verify` it, run in the shard of `:cluster_full` alone,
-      # where test/cluster/ehosctl_test.exs is. Stage 7's closing test runs `ehosctl verify` on
-      # ehos-ledger, a real application, built on ehos_contract and ehos-tools. Its checkout comes
-      # from the job ehos-ledger, which holds the token that reads it; this job holds none.
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      # test/cluster/people_client_test.exs runs the released client of the people directory from
+      # this project, with its own lock (#3098). Fetched and compiled here, a download that stalls
+      # ends the step rather than the job after its bound: ExUnit puts none on a module's setup.
+      - name: Fetch the people client's dependencies
         if: matrix.only == 'cluster_full'
-        with:
-          artifact-ids: ${{ needs.ehos-ledger.outputs.artifact-id }}
-          path: ${{ runner.temp }}/ehos-ledger-artifact
-
-      # Out of eh-os's checkout: mise reads every .tool-versions above the directory it runs in,
-      # and eh-os's names the cluster tools, which `mise exec` would then install.
-      - name: Unpack ehos-ledger out of eh-os's checkout
-        if: matrix.only == 'cluster_full'
-        # One id lands in the path itself, several in a directory each, named after its artifact:
-        # `find` takes the one tarball wherever it is.
-        run: |
-          set -euo pipefail
-          mapfile -t tarballs < <(find "$RUNNER_TEMP/ehos-ledger-artifact" -type f -name ehos-ledger.tar.gz)
-          if [ "${#tarballs[@]}" -ne 1 ]; then
-            echo "::error::The artifact of the job ehos-ledger holds ${#tarballs[@]} tarballs, not one"
-            exit 1
-          fi
-          mkdir "$RUNNER_TEMP/ehos-ledger"
-          tar -xzf "${tarballs[0]}" -C "$RUNNER_TEMP/ehos-ledger"
-          rm -rf "$RUNNER_TEMP/ehos-ledger-artifact"
-
-      # `verify` runs each gate through `mise exec`, under the application's own .tool-versions
-      # (Ehosctl.Mise). The action installs mise alone, its binary checked against the SHA-256 of
-      # 2026.9.12's linux-x64 build, and leaves later steps' environment as it was but for mise's
-      # directory on the PATH: no tools, no cache, no shims on the PATH, so every other step runs
-      # the toolchain setup-beam installed; no token for mise (`github_token: ""`), which would
-      # otherwise reach every later step as MISE_GITHUB_TOKEN; no `mise env` exported, and its
-      # `mise ls` run where no configuration is. It exports MISE_YES and MISE_TRUSTED_CONFIG_PATHS
-      # only when they are unset, so they are set for this step alone and none of its values reaches
-      # a later one (mise trusts every configuration in CI regardless). The binary's pinned sha256
-      # replaces the action's check of mise's signed checksums, and fails closed.
-      - uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4.3.0
-        if: matrix.only == 'cluster_full'
+        timeout-minutes: 10
+        working-directory: test/apps/people_client
         env:
-          MISE_YES: "0"
-          MISE_TRUSTED_CONFIG_PATHS: ${{ runner.temp }}/mise-trusts-nothing
-        with:
-          version: 2026.9.12
-          sha256: e79ae57945034903aee8aa2ea66b4c7ca9cd4f4edd5a8a78a589cbae6d0f428a
-          install: false
-          cache: false
-          add_shims_to_path: false
-          github_token: ""
-          env: false
-          export_path: false
-          log_level: ""
-          working_directory: ${{ runner.temp }}
-
-      # ehos-ledger pins the Erlang and Elixir eh-os pins, so the ones setup-beam installed are
-      # linked into mise under those names, in seconds, where installing them would take minutes.
-      # When the two pins part, this fails rather than run ehos-ledger under another toolchain.
-      - name: Give mise the Erlang and Elixir ehos-ledger pins
-        if: matrix.only == 'cluster_full'
+          MIX_ENV: prod
         run: |
-          set -euo pipefail
-          ledger="$RUNNER_TEMP/ehos-ledger/.tool-versions"
-          for tool in erlang elixir; do
-            ours=$(awk -v tool="$tool" '$1 == tool { print $2 }' .tool-versions)
-            theirs=$(awk -v tool="$tool" '$1 == tool { print $2 }' "$ledger")
-            if [ -z "$ours" ] || [ "$ours" != "$theirs" ]; then
-              echo "::error::ehos-ledger's .tool-versions names $tool ${theirs:-nothing}, eh-os's ${ours:-nothing}: move the commit this job checks out to one that pins eh-os's"
-              exit 1
-            fi
-          done
-          mise link "erlang@$(awk '$1 == "erlang" { print $2 }' .tool-versions)" \
-            "$(dirname "$(dirname "$(command -v erl)")")"
-          mise link "elixir@$(awk '$1 == "elixir" { print $2 }' .tool-versions)" \
-            "$(dirname "$(dirname "$(command -v elixir)")")"
-          mise -C "$RUNNER_TEMP/ehos-ledger" exec -- elixir --version
-
-      # ehos-ledger's dependencies and build, for its commit and this toolchain, so `verify`'s
-      # gates compile only what changed rather than all of it on every run.
-      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: ${{ matrix.only == 'cluster_full' && !inputs.release }}
-        with:
-          path: |
-            ${{ runner.temp }}/ehos-ledger/deps
-            ${{ runner.temp }}/ehos-ledger/_build
-          key: ehos-ledger-${{ runner.os }}-${{ steps.beam.outputs.otp-version }}-${{ steps.beam.outputs.elixir-version }}-${{ env.EHOS_LEDGER_COMMIT }}
-
-      # The commit of ehos-ledger this step runs locks ehos_contract at its address after the
-      # rename (#963). `verify`'s own `deps.get --check-locked` then finds everything at its locked
-      # commit and fetches nothing.
-      # --check-locked here too: a lock this step rewrote would be the one `verify` checks.
-      - name: Fetch ehos-ledger's dependencies
-        if: matrix.only == 'cluster_full'
-        working-directory: ${{ runner.temp }}/ehos-ledger
-        run: mise exec -- mix deps.get --only test --check-locked
-
-      # ehos-ledger's tests use PostgreSQL as its config/test.exs names it, postgres:postgres on
-      # localhost:5432; eh-os's own (below) is on 5434, as ehos:ehos. postgres:18-alpine, the tag
-      # eh-os's docker-compose.yml names, pinned here by its digest of 11 October 2026 (the file
-      # follows the tag, so the two can drift), on the loopback address only, checked ready over
-      # TCP as that file checks it. Nothing else of the runner changes, and it goes with the runner.
-      - name: Start PostgreSQL for ehos-ledger's tests
-        if: matrix.only == 'cluster_full'
-        run: |
-          set -euo pipefail
-          docker run --detach --name ehos-ledger-postgres --publish 127.0.0.1:5432:5432 \
-            --env POSTGRES_PASSWORD=postgres \
-            --health-cmd "pg_isready -h 127.0.0.1 -U postgres" --health-interval 2s \
-            postgres:18-alpine@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
-          for _ in $(seq 60); do
-            if [ "$(docker inspect --format '{{.State.Health.Status}}' ehos-ledger-postgres)" = healthy ]; then
-              exit 0
-            fi
-            sleep 2
-          done
-          docker logs ehos-ledger-postgres
-          echo "::error::PostgreSQL for ehos-ledger's tests was not ready within two minutes"
-          exit 1
+          mix deps.get --check-locked
+          mix compile
 
       # #2548: the job's token reaches the cluster as the pull credential. The runner masks the
       # token and its plain encodings, but not the forms nested in the Secret: `user:token` in
@@ -494,6 +324,15 @@ jobs:
           echo "::add-mask::$with_username"
           echo "::add-mask::$without"
 
+      # #3004: without this, the first rule with `physdev` that k3s writes, for a NetworkPolicy, has
+      # the kernel load br_netfilter while it holds the lock of nf_tables. The module's start waits
+      # for the lock of the network devices, and a device being made or removed holds that one and
+      # waits for nf_tables. Neither lock is given back: each program that asks for the network then
+      # hangs, `timeout` around it or not, and the job's log can be lost. A module that is loaded
+      # already takes no lock.
+      - name: Load the bridge's netfilter before a rule asks for it
+        run: sudo modprobe br_netfilter
+
       # D-92, #422: the newest EHOS release first, from GHCR by digest, with a person invited, and
       # the build under test over it, so every pull request runs its migrations over the last
       # release's data (test/cluster/upgrade_test.exs). The job's own token reads eh-os's release
@@ -501,13 +340,24 @@ jobs:
       # credential, written before the release is installed, so the build's deploy gives it to the
       # operator; the step below checks it reads ehos-ledger's package too. The pull request's code
       # that `mix` runs here holds it, as the step below explains it may anyway. It holds no
-      # `actions: write`: the job ehos-ledger alone does (#1879).
+      # `actions: write`, as no job of the cluster tests does (#1879).
+      #
+      # D-268: with `k3s`, the cluster is made on that k3s instead of the one ehos_platform pins, and
+      # `up` holds the node to it (D-148). The image is built from the commit all the same.
       - name: Bring up the cluster from the newest release
+        id: up
         env:
           GHCR_USERNAME: ${{ github.actor }}
           GHCR_TOKEN: ${{ github.token }}
           EHOS_RELEASE_TOKEN: ${{ github.token }}
-        run: mix ehos.cluster up --from-release newest
+          K3S: ${{ inputs.k3s }}
+        run: |
+          set -euo pipefail
+          if [[ -n "$K3S" && ! "$K3S" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-k3s[0-9]+$ ]]; then
+            echo "::error::k3s is not a k3s as rancher/k3s tags it, vX.Y.Z-k3sN: '$K3S'"
+            exit 1
+          fi
+          mix ehos.cluster up --from-release newest ${K3S:+--k3s "$K3S"}
 
       # Step 6c's test deploys ehos-ledger's image, which is private on ghcr.io. The job's own token
       # pulls it, since the package grants this repository's workflows read access ("Manage Actions
@@ -597,10 +447,11 @@ jobs:
       # back when it ends.
       - name: Cluster tests (${{ matrix.name }})
         env:
-          EHOS_LEDGER_CHECKOUT: ${{ runner.temp }}/ehos-ledger
           EHOS_EVENTS_APPS: ${{ runner.temp }}/events-apps
           EHOS_CLUSTER_FROM_RELEASE: "1"
           ONLY: ${{ matrix.only }}
+          ALSO: ${{ matrix.also }}
+          FILES: ${{ matrix.files }}
           TIMEOUT: ${{ matrix.timeout }}
           PARTITIONS: ${{ matrix.partitions }}
           MIX_TEST_PARTITION: ${{ matrix.partition }}
@@ -610,44 +461,88 @@ jobs:
         # restore_timeout/0, #1447). A test with no timeout of its own gets the same bound.
         # Ehos.ModuleTimes lists the slowest modules; ExUnit's own --slowest-modules would turn on
         # --trace, which drops every test's timeout. --partitions splits by file.
-        run: >-
-          mix test --only "$ONLY" --timeout "$TIMEOUT" ${PARTITIONS:+--partitions "$PARTITIONS"}
-          --formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes
+        run: |
+          read -ra files <<<"$FILES"
+          mix test --only "$ONLY" ${ALSO:+--include "$ALSO"} --timeout "$TIMEOUT" \
+            ${PARTITIONS:+--partitions "$PARTITIONS"} \
+            --formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes "${files[@]}"
 
-      # Also when the job's bound cancels it, the hang the bound is for.
+      # Also when the job's bound cancels it, the hang the bound is for: GitHub then leaves the steps
+      # 5 minutes in all, and a job it has to stop after them had no log (#3004). So each command has
+      # a bound of 6 seconds, however many requests it makes, the step's bound has room for every one
+      # of them to hang, and the teardown's fits in what is left. What the runner answers itself comes
+      # first, since it needs no cluster.
       - name: Show the cluster's state
         if: failure() || cancelled()
+        timeout-minutes: 3
         run: |
-          kubectl --context k3d-ehos get all,cluster.postgresql.cnpg.io -A || true
-          kubectl --context k3d-ehos get certificates,certificaterequests -A || true
-          kubectl --context k3d-ehos get orders.acme.cert-manager.io,challenges.acme.cert-manager.io -A -o wide || true
-          kubectl --context k3d-ehos -n ehos-acme-test logs deployment/pebble --tail=200 || true
-          kubectl --context k3d-ehos -n cert-manager logs deployment/cert-manager --tail=300 || true
-          kubectl --context k3d-ehos -n ehos-system describe pods || true
-          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-governance --all-containers || true
-          kubectl --context k3d-ehos -n ehos-system logs deploy/ehos-operator || true
-          kubectl --context k3d-ehos -n ehos-data logs deploy/ehos-keeper --tail=500 || true
-          kubectl --context k3d-ehos -n ehos-env-production describe pods || true
-          kubectl --context k3d-ehos get events -A --sort-by=.metadata.creationTimestamp || true
+          show() {
+            echo "+ $*"
+            local command="$*" status=0 bound=(timeout --kill-after=1s 6s)
+            # A `timeout` of the runner's own user cannot stop root's process.
+            if [ "$1" = sudo ]; then shift; bound=(sudo "${bound[@]}"); fi
+            "${bound[@]}" "$@" || status=$?
+            case $status in
+              0) ;;
+              124) echo "did not end within 6 seconds: $command" ;;
+              137) echo "was killed, by its bound or for want of memory: $command" ;;
+              *) echo "exit $status: $command" ;;
+            esac
+          }
+          # #1816: a pod that keeps crashing says why in the log of the container before. The 3 pods
+          # with the most restarts, since the time is short. Without --ignore-errors, a container
+          # with no earlier run ends kubectl's read of the others.
+          logs_of_pods_not_ready() {
+            local kubectl=(kubectl --context k3d-ehos -n ehos-system) pod previous
+            "${kubectl[@]}" get pods --no-headers |
+              awk '{split($2, ready, "/")} ready[1] != ready[2] && $3 != "Completed" {print $4, $1}' |
+              sort -k1,1nr | head -n 3 |
+              while read -r _ pod; do
+                for previous in false true; do
+                  echo "== $pod, previous=$previous"
+                  "${kubectl[@]}" logs "$pod" --all-containers --ignore-errors --prefix --tail=100 \
+                    --previous=$previous </dev/null || true
+                done
+              done
+          }
+          export -f logs_of_pods_not_ready
+          cluster() { show kubectl --context k3d-ehos "$@"; }
+
           # #862: a node short of disk fails pods in ways that do not name it.
-          df -h /
+          show df -h /
           # #2164: a node short of memory stalls every probe at once and kills a command with 137,
           # and no pod shows OOMKilled: the node's memory, its pressure while the tests ran, and
           # what the kernel killed.
-          kubectl --context k3d-ehos top node || true
-          kubectl --context k3d-ehos top pod -A --sort-by=memory || true
-          kubectl --context k3d-ehos describe node || true
-          free -m
-          cat /proc/meminfo
-          grep . /proc/pressure/* || true
-          sudo dmesg -T | grep -iE 'out of memory|oom-kill|killed process' | tail -n 50 || true
-          tail -n 400 "$RUNNER_TEMP/node-pressure.log" || true
-          kubectl --context k3d-ehos -n ehos-env-production logs deploy/ledger --all-containers || true
+          show free -m
+          show cat /proc/meminfo
+          show grep . /proc/pressure/cpu /proc/pressure/memory /proc/pressure/io
+          show sudo bash -c "set -o pipefail; dmesg -T | { grep -iE 'out of memory|oom-kill|killed process' || true; } | tail -n 50"
+          show tail -n 400 "$RUNNER_TEMP/node-pressure.log"
           # #2420: what held port 443 when k3d's load balancer could not bind it.
-          sudo ss -ltnp 'sport = :443' || true
-          docker ps -a || true
+          show sudo ss -ltnp 'sport = :443'
+          show docker ps -a
 
+          cluster get all,cluster.postgresql.cnpg.io -A
+          cluster get certificates,certificaterequests -A
+          cluster get orders.acme.cert-manager.io,challenges.acme.cert-manager.io -A -o wide
+          cluster -n ehos-acme-test logs deployment/pebble --tail=200
+          cluster -n cert-manager logs deployment/cert-manager --tail=300
+          cluster -n ehos-system describe pods
+          cluster -n ehos-system logs deploy/ehos-governance --all-containers --tail=5000
+          cluster -n ehos-system logs deploy/ehos-operator --tail=5000
+          show bash -c logs_of_pods_not_ready
+          cluster -n ehos-data logs deploy/ehos-keeper --tail=500
+          cluster -n ehos-env-production describe pods
+          cluster get events -A --sort-by=.metadata.creationTimestamp
+          cluster top node
+          cluster top pod -A --sort-by=memory
+          cluster describe node
+          cluster -n ehos-env-production logs deploy/ledger --all-containers --tail=5000
+
+      # Also after a step above failed or ran past its bound, unless no cluster was asked for yet.
       - name: Tear it down, leaving nothing
+        if: always() && steps.up.outcome != 'skipped'
+        timeout-minutes: 1
         run: |
           mix ehos.cluster down --yes
           test -z "$(docker ps --all --quiet --filter name=k3d-ehos)"

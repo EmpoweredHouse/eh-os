@@ -7,6 +7,16 @@ consulted: [D-20, D-140, D-211, D-212, D-236, "docs/refusals.md", "docs/DESIGN.m
 
 # D-247 · An Enterprise feature that is off shows why, is refused as `enterprise_required`, and everyone is warned 30 days before it turns off
 
+*Amended on 28 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961), the
+user's decision for
+[D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md)):*
+the end of a feature defined here, the `exp` of the last EE license that named it or the moment the
+installation stored its revocation, with a gap before a license bought ahead no end, is also the
+moment from which `required_second_factor` covers only the people whose accounts existed then. That
+feature knows the end ahead, from the licenses stored, so it does not wait for the row the warnings
+loop writes. For it, "What it set up still holds" in the `lapsed` sentence means the people it
+covered at the end.
+
 ## In short
 
 EHOS can turn on paid features from a license, but nothing yet tells a person that a feature is

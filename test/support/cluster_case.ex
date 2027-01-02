@@ -17,6 +17,25 @@ defmodule Ehos.ClusterCase do
 
   alias Ehos.Dev.Cluster
   alias Ehos.Dev.ServerCheck
+  alias Ehos.Operator.Environment
+  alias Ehos.Operator.Workload
+
+  # #2797: how often a wait for a deployment reads its application's pods, and the longest log
+  # line it prints: Elixir's Logger cuts a line at 8 KiB.
+  @pods_every 30
+  @longest_line 8192
+
+  # #2797: how many pods' text a wait keeps, the most recently read first.
+  @pods_kept 4
+
+  @typedoc "A pod a wait reads, by its namespace and `pod/<name>`."
+  @type pod() :: {String.t(), String.t()}
+
+  @typedoc "What a read of pods found: each pod's text, why the read failed, or no pod."
+  @type pods_read() :: {:pods, [{pod(), String.t()}]} | {:unread, String.t()} | :none
+
+  @typedoc "What a wait keeps of the pods it read: each pod's text, or why the only read failed."
+  @type kept() :: [{pod() | :unread, String.t()}]
 
   # The chart's data namespace, where its PostgreSQL instances run.
   @data "ehos-data"
@@ -46,9 +65,9 @@ defmodule Ehos.ClusterCase do
   @spec tiers() :: [atom()]
   def tiers, do: @tiers
 
-  @doc "The cluster the tests run against, as `deploy/k3d/ehos.yaml` describes it."
+  @doc "The cluster the tests run against, as `Ehos.Dev.Cluster.cluster/1` describes it."
   @spec cluster() :: Cluster.t()
-  def cluster, do: Cluster.read_config()
+  def cluster, do: Cluster.cluster()
 
   @doc "The namespace EHOS is installed in."
   @spec namespace() :: String.t()
@@ -161,6 +180,18 @@ defmodule Ehos.ClusterCase do
         "kubectl #{Enum.join(args, " ")} exited #{status}#{tried}:\n#{stdout}\nstderr:\n#{stderr}"
       )
     )
+  end
+
+  @doc """
+  The line of a script for the governance container's `bin/ehos eval` that waits, for up to a
+  minute and a half, until the database answers over `repo`, as `bin/migrate` waits. It belongs
+  first in the function given to `Ecto.Migrator.with_repo/2`: that starts a new pool, whose first
+  query is refused when no connection opens within about 4 seconds, as happens on a busy node
+  (#2715).
+  """
+  @spec database_awaited() :: String.t()
+  def database_awaited do
+    ~s|:ok = Ehos.Release.await(fn -> Ehos.HealthImpl.check("SELECT 1", 1_000, repo) end, 30, 2_000)|
   end
 
   @doc """
@@ -862,15 +893,108 @@ defmodule Ehos.ClusterCase do
 
   What a failure prints can reach CI's log, so its output is shown without that line, credentials
   or sign-in links.
+
+  A script may wait for a deployment to be active, and fail when it is not. While it runs, the
+  applications' pods that are not ready are read every 30 seconds (`pods_after/3`), as
+  `await_deployment/3` reads its own: a failure prints the last read, since the operator takes a
+  rollout that misses its deadline down with its logs (#2797).
   """
   @spec governance_eval!(Path.t(), String.t(), keyword()) :: term()
   def governance_eval!(script, marker, bindings) do
     # The same way `mix ehos.server.check` runs them, kept in one place.
-    case ServerCheck.governance_eval(&kubectl/1, script, marker, bindings) do
-      {:ok, decoded} -> decoded
-      {:error, message} -> ExUnit.Assertions.flunk(message)
+    Task.async(fn -> ServerCheck.governance_eval(&kubectl/1, script, marker, bindings) end)
+    |> evaluated(pods_schedule(System.monotonic_time(:second)))
+    |> eval_or_flunk()
+  end
+
+  defp evaluated(task, pods) do
+    case Task.yield(task, :timer.seconds(5)) do
+      {:ok, result} ->
+        {result, pods}
+
+      nil ->
+        evaluated(task, pods_after(System.monotonic_time(:second), pods, &unready_pods/0))
+
+      {:exit, reason} ->
+        exit(reason)
     end
   end
+
+  defp eval_or_flunk({{:ok, decoded}, _pods}), do: decoded
+
+  defp eval_or_flunk({{:error, message}, {_read_at, kept}}),
+    do: ExUnit.Assertions.flunk(eval_failed(message, pods_text(kept)))
+
+  @doc """
+  What `governance_eval!/3` fails with: the script's own message, and the text it kept of the
+  applications' pods that were not ready while it ran (`kept_pods/2`), each credential cut out.
+  """
+  @spec eval_failed(String.t(), String.t() | nil) :: String.t()
+  def eval_failed(message, nil), do: redacted(message)
+
+  def eval_failed(message, pods) do
+    redacted(
+      message <>
+        "\nThe applications' pods that were not ready, as last seen while the script ran:\n" <>
+        pods
+    )
+  end
+
+  # Every workload the operator made, in any environment, whose pod is not ready: the two made last.
+  defp unready_pods do
+    {managed_by, operator} = Environment.managed_by()
+    selector = "#{managed_by}=#{operator},app.kubernetes.io/component=workload"
+
+    case kubectl_stdout([
+           "get",
+           "pods",
+           "--all-namespaces",
+           "--request-timeout=10s",
+           "--selector",
+           selector,
+           "-o",
+           "json"
+         ]) do
+      {stdout, _stderr, 0} ->
+        stdout |> unready() |> Enum.take(2) |> pods_read()
+
+      {_stdout, stderr, status} ->
+        {:unread, "The applications' pods were unread (#{status}): #{last_line(stderr)}"}
+    end
+  end
+
+  @doc """
+  The pods, as `{namespace, "pod/<name>"}`, that `json`, the output of `kubectl get pods -o json`,
+  shows not ready, the one made last first: not finished, not being deleted, and with no
+  `Ready` condition that is `True`. None when the output is no JSON.
+  """
+  @spec unready(String.t()) :: [pod()]
+  def unready(json) do
+    case Jason.decode(json) do
+      {:ok, %{"items" => pods}} ->
+        pods
+        |> Enum.filter(&unready?/1)
+        |> Enum.sort_by(&get_in(&1, ["metadata", "creationTimestamp"]), :desc)
+        |> Enum.map(&pod_name/1)
+
+      _other ->
+        []
+    end
+  end
+
+  defp unready?(%{"metadata" => %{"deletionTimestamp" => _deleting}}), do: false
+
+  # An evicted or finished pod stays until the cluster collects it, and is not starting.
+  defp unready?(%{"status" => %{"phase" => phase}}) when phase in ["Succeeded", "Failed"],
+    do: false
+
+  defp unready?(pod) do
+    conditions = get_in(pod, ["status", "conditions"]) || []
+    not Enum.any?(conditions, &match?(%{"type" => "Ready", "status" => "True"}, &1))
+  end
+
+  defp pod_name(%{"metadata" => %{"namespace" => namespace, "name" => name}}),
+    do: {namespace, "pod/" <> name}
 
   @doc """
   Fails the test unless the cluster holds the pull credential for `image`, a private image on
@@ -919,49 +1043,218 @@ defmodule Ehos.ClusterCase do
 
   @doc """
   Waits until `deployment` is in `state`, looking every five seconds; fails the test past `bound`
-  seconds, with the state and failure it was last in.
+  seconds, with the state and failure it was last in, and what its application's pods last showed
+  (`pods_after/3`).
 
   Each look reads the row with `psql` in the governance database's primary pod, not with a
   release command in the governance pod (`deployment_states/1`): that starts a second BEAM beside
   the server, in a container of 512Mi and one CPU, every five seconds for up to ten minutes, and
   the failover tier's node stalled under such load (#2164). A look that fails, as while a test
   replaces the database, counts as not yet, and the last one is said if the bound passes.
+
+  The pods are read while the wait goes on, every 30 seconds (`pods_after/3`), because the
+  operator scales a rollout that misses its deadline to zero, and their logs go with them long
+  before the bound passes (#2797). A read that finds no pod, or fails, keeps the one before it.
   """
   @spec await_deployment(map(), String.t(), pos_integer()) :: true
   def await_deployment(deployment, state, bound) do
-    deployment_by(deployment["id"], state, bound, System.monotonic_time(:second) + bound)
+    now = System.monotonic_time(:second)
+    deployment_by(deployment["id"], state, {bound, now + bound}, pods_schedule(now))
   end
+
+  @doc """
+  What a wait that starts at `now` keeps of its application's pods: nothing yet, and its first
+  read due #{@pods_every} seconds later. `now` is the VM's monotonic clock, which is below zero on
+  Linux and macOS.
+  """
+  @spec pods_schedule(integer()) :: {integer(), kept()}
+  def pods_schedule(now), do: {now + @pods_every, []}
 
   # A deadline in seconds, not a count of looks: a look at a stalled node can take 20 s of its own.
   # The last pause is cut to the time left, so a state reached just before the deadline is seen.
-  defp deployment_by(id, state, bound, deadline) do
-    deployment_state(id) |> looked(id, state, bound, deadline)
+  defp deployment_by(id, state, bound, pods) do
+    deployment_state(id) |> looked(id, state, bound, pods)
   end
 
-  defp looked({:ok, state, _failure}, _id, state, _bound, _deadline), do: true
+  defp looked({:ok, state, _failure, _workload}, _id, state, _bound, _pods), do: true
 
-  defp looked(last, id, state, bound, deadline) do
-    case deadline - System.monotonic_time(:second) do
+  defp looked(last, id, state, {bound, deadline}, {read_at, kept}) do
+    now = System.monotonic_time(:second)
+
+    case deadline - now do
       left when left <= 0 ->
         ExUnit.Assertions.flunk(
-          "#{id} was not #{state} within #{bound} s; last look: #{inspect(last)}"
+          not_reached(id, state, bound, last, pods_text(kept_pods(kept, pods_now(last))))
         )
 
       left ->
+        pods = pods_after(now, {read_at, kept}, fn -> pods_now(last) end)
         Process.sleep(:timer.seconds(min(left, 5)))
-        deployment_by(id, state, bound, deadline)
+        deployment_by(id, state, {bound, deadline}, pods)
     end
   end
 
-  # Each call is bounded, so a look at a node that stalls fails rather than hangs.
+  @doc """
+  What a wait keeps of the pods after a look at `now`, given when its next read is due and what
+  it kept: `read` runs once the read is due, and the next is due #{@pods_every} seconds later.
+  `now` is the VM's monotonic clock, which may be negative.
+  """
+  @spec pods_after(integer(), {integer(), kept()}, (-> pods_read())) :: {integer(), kept()}
+  def pods_after(now, {read_at, kept}, read) when now >= read_at,
+    do: {now + @pods_every, kept_pods(kept, read.())}
+
+  def pods_after(_now, pods, _read), do: pods
+
+  defp look_said({:ok, state, failure, _workload}), do: {:ok, state, failure}
+  defp look_said(unread), do: unread
+
+  defp pods_now({:ok, _state, _failure, {environment, application}}),
+    do: application_pods(environment, application)
+
+  defp pods_now(_unread), do: :none
+
+  # What the pods of `application`'s workload in `environment` show now: for each of its first two
+  # pods, its description, with its events, and the last lines of each container's log, the
+  # container's that ran before it too, bounded in lines and bytes. Unredacted: only
+  # `not_reached/5` prints it. Each call is bounded, so a node that stalls costs a wait seconds.
+  defp application_pods(environment, application) do
+    namespace = Ehos.Cluster.environment_namespace(environment)
+
+    selector =
+      %{application: application, environment: environment}
+      |> Workload.selector()
+      |> Enum.map_join(",", fn {label, value} -> "#{label}=#{value}" end)
+
+    case kubectl_stdout(
+           ["-n", namespace, "get", "pods", "--request-timeout=10s"] ++
+             ["--selector", selector, "-o", "name"]
+         ) do
+      {stdout, _stderr, 0} ->
+        stdout
+        |> String.split("\n", trim: true)
+        |> Enum.take(2)
+        |> Enum.map(&{namespace, &1})
+        |> pods_read()
+
+      {_stdout, stderr, status} ->
+        {:unread, "The pods in #{namespace} were unread (#{status}): #{last_line(stderr)}"}
+    end
+  end
+
+  defp pods_read([]), do: :none
+
+  defp pods_read(pods) do
+    {:pods,
+     Enum.map(pods, fn {namespace, pod} = key ->
+       read = &pod_read(["-n", namespace, &1, pod, "--request-timeout=10s" | &2])
+       # One container with no log, as an init container has no earlier run, stops kubectl's
+       # read of the others unless it ignores the error. No byte bound: kubectl's keeps the first
+       # bytes of the last lines, and the last ones say why a container stopped.
+       logs = ["--all-containers", "--ignore-errors", "--tail=100"]
+
+       {key,
+        "#{namespace}/#{pod}, its description:\n" <>
+          read.("describe", []) <>
+          "\nIts containers' last 100 lines:\n" <>
+          read.("logs", ["--prefix" | logs]) <>
+          "\nThe last 100 lines of the containers that ran before them:\n" <>
+          read.("logs", ["--prefix", "--previous" | logs])}
+     end)}
+  end
+
+  # What kubectl printed before it failed is kept: it may be some containers' logs.
+  defp pod_read(args) do
+    case kubectl_stdout(args) do
+      {stdout, _stderr, 0} ->
+        long_lines_out(stdout)
+
+      {stdout, stderr, status} ->
+        long_lines_out(stdout) <> "\nunread (#{status}): #{last_line(stderr)}"
+    end
+  end
+
+  @doc """
+  `text` with each line longer than #{@longest_line} bytes left out whole, and said so: a log's lines
+  are bounded in number, not in size. A line is never cut, so no part of a credential that
+  `redacted/1` would no longer know stays.
+  """
+  @spec long_lines_out(String.t()) :: String.t()
+  def long_lines_out(text) do
+    text
+    |> String.split("\n")
+    |> Enum.map_join("\n", fn
+      line when byte_size(line) > @longest_line -> "[a line of #{byte_size(line)} bytes]"
+      line -> line
+    end)
+  end
+
+  @doc """
+  What a wait keeps, given what it kept and what a read found now: the pods it read, then the
+  ones it kept that this read did not find, as after the operator scaled a workload to zero, at
+  most #{@pods_kept}. A read that fails keeps what was kept, and says why only when nothing was.
+  """
+  @spec kept_pods(kept(), pods_read()) :: kept()
+  def kept_pods(kept, {:pods, read}) do
+    read_now = Enum.map(read, &elem(&1, 0))
+    earlier = Enum.reject(kept, fn {pod, _text} -> pod == :unread or pod in read_now end)
+    Enum.take(read ++ earlier, @pods_kept)
+  end
+
+  def kept_pods([], {:unread, why}), do: [{:unread, why}]
+  def kept_pods(kept, _none_or_unread), do: kept
+
+  @doc "The text of the pods a wait kept, the most recently read first, or nil when it kept none."
+  @spec pods_text(kept()) :: String.t() | nil
+  def pods_text([]), do: nil
+  def pods_text(kept), do: Enum.map_join(kept, "\n", &elem(&1, 1))
+
+  @doc """
+  What a wait for deployment `id` to be in `state` fails with past `bound` seconds: its last look,
+  a deployment's row or why it was unread, and the pods' text it kept (`kept_pods/2`), each
+  credential cut out (`redacted/1`).
+  """
+  @spec not_reached(
+          String.t(),
+          String.t(),
+          pos_integer(),
+          {:ok, String.t(), String.t(), {String.t(), String.t()}} | {:unread, String.t()},
+          String.t() | nil
+        ) ::
+          String.t()
+  def not_reached(id, state, bound, last, pods) do
+    redacted(
+      "#{id} was not #{state} within #{bound} s; last look: #{inspect(look_said(last))}\n" <>
+        workload_report(pods)
+    )
+  end
+
+  defp workload_report(nil), do: "Its application's pods: none was seen while the wait went on."
+
+  defp workload_report(pods),
+    do: "Its application's pods, as last seen while the wait went on:\n" <> pods
+
+  # Each call is bounded, so a look at a node that stalls fails rather than hangs. The names come
+  # first: a failure may hold the separator, and none of the names can.
   defp deployment_state(id) do
     with {:ok, primary} <- governance_primary(),
-         {:ok, row} <- governance_select(primary, id),
-         [state, failure] <- row |> String.trim() |> String.split("|", parts: 2) do
-      {:ok, state, failure}
-    else
-      [_none] -> {:unread, "no deployment #{id}"}
-      {:unread, _why} = unread -> unread
+         {:ok, row} <- governance_select(primary, id) do
+      deployment_row(row, id)
+    end
+  end
+
+  @doc """
+  A deployment's row as `psql -tA` prints it: `{:ok, state, failure, {environment, application}}`,
+  or `{:unread, why}` when there is no such deployment.
+  """
+  @spec deployment_row(String.t(), String.t()) ::
+          {:ok, String.t(), String.t(), {String.t(), String.t()}} | {:unread, String.t()}
+  def deployment_row(row, id) do
+    case row |> String.trim() |> String.split("|", parts: 4) do
+      [environment, application, state, failure] ->
+        {:ok, state, failure, {environment, application}}
+
+      _none ->
+        {:unread, "no deployment #{id}"}
     end
   end
 
@@ -983,7 +1276,10 @@ defmodule Ehos.ClusterCase do
   end
 
   defp governance_select(primary, id) do
-    sql = "SELECT state, coalesce(failure, '') FROM deployments WHERE id = " <> sql_literal(id)
+    sql =
+      "SELECT e.name, a.name, d.state, coalesce(d.failure, '') FROM deployments d " <>
+        "JOIN environments e ON e.id = d.environment_id " <>
+        "JOIN applications a ON a.id = d.application_id WHERE d.id = " <> sql_literal(id)
 
     case kubectl_stdout(
            ["-n", namespace(), "exec", "--request-timeout=10s", primary, "-c", "postgres"] ++

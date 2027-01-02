@@ -8,6 +8,9 @@ defmodule EhosWeb.APIRefusal do
 
   import Plug.Conn
 
+  alias Ehos.Accounts.Scope
+  alias EhosWeb.EnterpriseRequired
+
   @doc """
   Answers `conn` with `status` and the refusal `code`, said as `message`, and `extra` beside them.
   """
@@ -34,6 +37,23 @@ defmodule EhosWeb.APIRefusal do
       end)
 
     refuse(conn, status, :invalid, "Some fields do not fit: #{said}.", %{fields: fields})
+  end
+
+  @doc """
+  Answers that the Enterprise feature in `refused` is off (D-247): 409, `enterprise_required`, the
+  feature's name and its state beside the code, and the console's sentence for that state, with
+  the next step for a caller who may install a license when `scope` holds
+  `ehos.license.manage`.
+  """
+  @spec enterprise_required(Plug.Conn.t(), Ehos.Licensing.enterprise_required(), Scope.t() | nil) ::
+          Plug.Conn.t()
+  def enterprise_required(conn, refused, scope) do
+    message = EnterpriseRequired.sentence(refused, Ehos.Licensing.manages?(scope))
+
+    refuse(conn, :conflict, :enterprise_required, message, %{
+      feature: refused.feature,
+      state: refused.state
+    })
   end
 
   @doc """

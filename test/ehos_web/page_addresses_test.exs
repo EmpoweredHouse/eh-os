@@ -27,6 +27,17 @@ defmodule EhosWeb.PageAddressesTest do
     # The page of a promotion in its mail, built in a context; waiting_mail_test asks the router
     # for its route.
     {"lib/ehos/promotions/waiting_mail.ex", "/promotions/"},
+    # The License page in the Enterprise warning's mail, built in a context; warnings_test asks
+    # the router for its route.
+    {"lib/ehos/accounts/person_notifier.ex", "@license_path"},
+    # The page that adds a second factor in the mail of the requirement (D-257);
+    # second_factor_requirement_test asks the router for its route.
+    {"lib/ehos/accounts/person_notifier.ex", "@second_factor_path \""},
+    # The logs' pages in the alerts' mails (D-263); alerts_test asks the router for both routes.
+    {"lib/ehos/accounts/person_notifier.ex", "@logs_path"},
+    {"lib/ehos/accounts/person_notifier.ex", "@security_logs_path"},
+    # The audit record in the alert of many role changes (D-267); alerts_test asks for its route.
+    {"lib/ehos/accounts/person_notifier.ex", "@audit_path"},
     # A doctest's argument, not an address the console builds.
     {"lib/ehos_web/controllers/sign_in_controller.ex", "iex>"},
     # The prefixes the menu marks, which match an address rather than build one.

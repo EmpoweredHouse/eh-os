@@ -9,9 +9,10 @@ defmodule Ehos.Telemetry.Store do
   sent. Nobody writes to the store's default tenant, `0:0`, so a request without them finds
   nothing.
 
-  The address is the stores' proxy (D-232). It sends the applications' tenant to their store and
-  EHOS's own to a store of its own, which the applications' lines never reach (D-233), and refuses
-  any other tenant: a reading names its tenant, never a store.
+  The address is the stores' proxy (D-232). It sends the applications' tenant to their store,
+  EHOS's own to a store of its own, which the applications' lines never reach (D-233), and the
+  security tenant to a third (D-244), and refuses any other tenant: a reading names its tenant,
+  never a store.
 
   A reply is bounded: the store is given a few seconds, at most 4 MiB of lines is read, and every
   field of a line is cut at 16 KiB. A reply cut short says so, so the reader can go on from its
@@ -25,13 +26,15 @@ defmodule Ehos.Telemetry.Store do
 
   alias Ehos.Telemetry.{Query, Settings}
 
-  # D-94: applications in one tenant, EHOS's own workloads in another; ProjectID 0 in both.
-  @tenants %{applications: "1", platform: "2"}
+  # D-94: applications in one tenant, EHOS's own workloads in another; D-244: the security lines,
+  # the ingress controller's access log, the cluster's own components and the server's own lines
+  # (D-245), in a third. ProjectID 0 in each.
+  @tenants %{applications: "1", platform: "2", security: "3"}
 
   @max_field_bytes 16 * 1024
 
-  @typedoc "Whose lines: the applications' or EHOS's own."
-  @type tenant :: :applications | :platform
+  @typedoc "Whose lines: the applications', EHOS's own or the security lines."
+  @type tenant :: :applications | :platform | :security
 
   @typedoc "The stream fields a request is narrowed to, each with its one value."
   @type stream :: %{String.t() => String.t()}

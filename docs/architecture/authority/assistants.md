@@ -16,8 +16,10 @@ defines the words of this page.
 ## The parts
 
 - **The MCP server** is a role of EHOS's image, `mcp`. It has no connection to EHOS's database,
-  no access to OpenBao, no signing key and no access to the cluster's API. It reaches only the
-  governance plane's internal listener and the applications' addresses.
+  no access to OpenBao, no signing key and no access to the cluster's API. Its network rule
+  admits the governance plane's internal listener, the cluster's DNS and the ingress controller
+  ([`mcp.yaml`](../../../deploy/charts/ehos/templates/mcp.yaml)). Through the ingress controller, it
+  reaches the applications' addresses, and also the console's, EHOS's API and the data gateway's.
 - **The assistant** is an OAuth client of EHOS. The installation lists each one it allows by the
   URL of the client's metadata document, which is its client id, on a host the chart names. EHOS
   knows the clients of claude.ai, Claude Code and ChatGPT, whose hosts the chart names by default,

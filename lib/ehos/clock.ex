@@ -2,8 +2,9 @@ defmodule Ehos.Clock do
   @moduledoc """
   The time, as a way out, where a test must say what time it is: when a person signed in, when a
   credential, a sign-in, a code or a refresh token expires and when the pruner forgets them, when
-  the expirers find a build or an environment due, when a live tail of the logs ends, and when an
-  AI assistant's client document is due again on this node, by its monotonic time (D-160).
+  the expirers find a build or an environment due, when a live tail of the logs ends, and, by
+  this node's monotonic time, when an AI assistant's client document is due again and when the
+  operator's pass over an environment's streams of events begins nothing more (D-160).
   Code that no test asks the time of reads the clock directly, as the mail's idempotency keys do.
 
   attesto's check of an end-session request's `id_token_hint` reads the system clock: its
@@ -15,7 +16,7 @@ defmodule Ehos.Clock do
   `config :ehos, Ehos.Clock, impl: …`.
   """
 
-  use Boundary
+  use Boundary, top_level?: true, deps: []
 
   @doc "Now, in UTC, to the microsecond."
   @callback utc_now() :: DateTime.t()

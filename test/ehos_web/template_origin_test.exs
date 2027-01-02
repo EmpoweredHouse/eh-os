@@ -45,6 +45,8 @@ defmodule EhosWeb.TemplateOriginTest do
       })
 
     Repo.insert!(%Agreement{
+      list: :company,
+      checks_capabilities: false,
       application_id: version.application_id,
       environment_id: environment.id,
       agreed_by_id: administrator.id,
@@ -94,7 +96,7 @@ defmodule EhosWeb.TemplateOriginTest do
     assert has_element?(
              view,
              "[id^='from-template-']",
-             "From the environment template #{c.template}. While a deployment by a pipeline is in force there, or one failed after the active deployment"
+             "From the environment template #{c.template}. While a deployment by a pipeline is pending, activating or active there, or one failed after the active deployment"
            )
 
     {:ok, view, _html} =

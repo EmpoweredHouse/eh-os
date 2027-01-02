@@ -4,11 +4,12 @@ defmodule Ehos do
   interface that exposes them.
 
   Each context is a boundary of its own inside this one: its `deps:` are the contexts it calls,
-  besides `Ehos.Cluster` and `Ehos.ChannelBinding`, which each inherits from here, and its
-  `exports:` the modules other code may name besides its root. The contexts are layered, so a
-  context depends only on those below it, from `Ehos.Repo`, `Ehos.Clock`, `Ehos.Console`,
-  `Ehos.SignInSessions`, `Ehos.Authority` and `Ehos.Audit` at the bottom to `Ehos.Promotions`, `Ehos.SignIn`, `Ehos.Review` and
-  `Ehos.EnvironmentLifecycle` at the top, with `Ehos.Principals` above every kind of principal.
+  besides `Ehos.Cluster`, `Ehos.ChannelBinding` and `Ehos.Clock`, which each inherits from here
+  (some still name the clock), and its `exports:` the modules other code may name besides its root.
+  The contexts are layered, so a context depends only on those below it, from `Ehos.Repo`,
+  `Ehos.Console`, `Ehos.SignInSessions`, `Ehos.Authority` and `Ehos.Audit` at the bottom to
+  `Ehos.Promotions`, `Ehos.SignIn`, `Ehos.Review` and `Ehos.EnvironmentLifecycle` at the top, with
+  `Ehos.Principals` above every kind of principal.
   No context lists `dirty_xrefs:`, so a call or a struct that runs against that order does not
   compile. A context that needs a fact of one above it asks through a protocol of its own,
   which the context above implements (`Ehos.Audit.Actor`, `Ehos.Authority.Holder`,
@@ -20,18 +21,22 @@ defmodule Ehos do
   """
 
   use Boundary,
-    deps: [Ehos.Cluster, Ehos.ChannelBinding],
+    deps: [Ehos.Cluster, Ehos.ChannelBinding, Ehos.Clock, Ehos.SignIn.Settings],
     exports: [
       Accounts,
+      Accounts.Authentication,
+      Accounts.Factors,
       Accounts.Person,
       Accounts.Scope,
       Agents,
       Agents.Agent,
+      Alerts,
       Applications,
       Applications.Application,
       Applications.EhosYaml,
       Applications.EhosYaml.Compute,
       Applications.EhosYaml.Mail,
+      Applications.EhosYaml.People,
       Applications.EhosYaml.Service,
       Applications.Manifest.NewerVersion,
       Applications.ManifestVersion,
@@ -49,7 +54,7 @@ defmodule Ehos do
       Builds.Build,
       Builds.Expirer,
       Bundle,
-      Clock,
+      CrashArguments,
       Credentials,
       Credentials.Keys,
       DeploymentIdentities,
@@ -82,6 +87,7 @@ defmodule Ehos do
       JsonSchema,
       Landscape,
       Licensing,
+      Licensing.Features,
       Mailer,
       Mail,
       Mail.Agreement,
@@ -89,9 +95,11 @@ defmodule Ehos do
       People,
       People.Agreement,
       People.Agreements,
+      People.Parts,
       Principals,
       Promotions,
       RateLimit,
+      RequiredSecondFactor,
       Secrets,
       Services.Agreement,
       Services.Agreements,

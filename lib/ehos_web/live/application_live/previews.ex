@@ -90,7 +90,7 @@ defmodule EhosWeb.ApplicationLive.Previews do
     <.disclosure id="previews-limits" title="When a preview gets these, and when it does not">
       <ul class="list-disc space-y-1.5 pl-5 text-sm text-fg-secondary">
         <li :if={@secrets?} id="previews-limits-secrets">
-          A preview uses its own value of a secret first. If you set a new value here, EHOS restarts the deployments in the previews that use the secret without a pinned version. You cannot delete a value while a deployment that is in force, or about to be, uses it.
+          A preview uses its own value of a secret first. If you set a new value here, EHOS restarts the deployments in the previews that use the secret without a pinned version. You cannot delete a value while a deployment that is pending, activating or active uses it.
         </li>
         <li :if={@roles? or @people? or @services?} id="previews-limits-off">
           When a person makes a preview, they can turn off {off_said(@roles?, @people?, @services?)} of the environment template for it.
@@ -114,7 +114,7 @@ defmodule EhosWeb.ApplicationLive.Previews do
           It does not get it if a people agreement was withdrawn there before, or if the person who agreed no longer manages people.
         </li>
         <li :if={@people?}>
-          While a deployment by a pipeline is in force in the preview, or one failed after the active deployment, the application cannot read the people there.
+          While a deployment by a pipeline is pending, activating or active in the preview, or one failed after the active deployment, the application cannot read the people there.
         </li>
         <li :if={@services?} id="previews-limits-services">
           At its next deployment, a preview gets a copy of each service listed here that its version asks for. At that deployment, EHOS withdraws a copy that the preview no longer gets.

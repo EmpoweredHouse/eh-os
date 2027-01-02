@@ -122,18 +122,24 @@ defmodule EhosWeb.Objects do
       {"assistant-clients", "AI assistant clients",
        [{EhosWeb.AssistantClientsLive, ~p"/installation/assistant-clients"}]},
       {"license", "License", [{EhosWeb.LicenseLive, ~p"/installation/license"}]},
+      {"second-factor", "2FA",
+       [{EhosWeb.SecondFactorRequirementLive, ~p"/installation/second-factor"}]},
       # The page shows the requests to send mail only to whoever manages mail.
       {"mail", "Mail",
        [
          {{:all, [EhosWeb.InstallationMailLive, {"ehos.mail.manage", :platform}]},
           ~p"/installation/mail"}
        ]},
-      {"logs", "Logs", [{EhosWeb.PlatformLogsLive, ~p"/installation/logs"}]},
+      {"logs", "Logs",
+       [
+         {EhosWeb.PlatformLogsLive, ~p"/installation/logs"},
+         {EhosWeb.SecurityLogsLive, ~p"/installation/logs/security"}
+       ]},
       {"audit", "Audit", [{EhosWeb.AuditLive, ~p"/installation/audit"}]}
     ]
   end
 
-  # Profile and Sign-ins are the settings of anyone signed in, two tabs of one page; the theme of
+  # Profile, Sign-ins and Second factor are the settings of anyone signed in; the theme of
   # Profile has a page of its own too, and so do the GitHub accounts of its row GitHub, which only
   # the console's people have (D-222). The other tabs are pages of the console (D-131).
   defp definitions(:account) do
@@ -146,6 +152,9 @@ defmodule EhosWeb.Objects do
          {:console, ~p"/account/profile/github"}
        ]},
       {"sign-ins", "Sign-ins", [{:signed_in, ~p"/account/sign-ins"}]},
+      # D-257: the second factors of anyone signed in, so that a person who may not open the
+      # console protects their sign-in to applications too.
+      {"second-factor", "2FA", [{:signed_in, ~p"/account/second-factor"}]},
       {"assistants", "AI assistants", [{:console, ~p"/account/assistants"}]},
       {"credentials", "Credentials", [{:console, ~p"/account/credentials"}]},
       {"data-sessions", "Data sessions", [{:console, ~p"/account/data-sessions"}]},

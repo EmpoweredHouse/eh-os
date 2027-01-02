@@ -176,7 +176,9 @@ checks, and CI runs the cluster tests on it.
      commit, with every shard successful;
    - in eh-os, the version of the chart differs from the version in `mix.exs`;
    - in eh-os, `deploy/tofu` does not have the module of a provider or the cloud-init template;
-   - in eh-os, GHCR gives the chart another digest than `release.json` names.
+   - in eh-os, GHCR gives the chart another digest than `release.json` names;
+   - in eh-os, `release.json` has no `oldest_kubernetes`, or another value than the one the job
+     proved, or the job could not prove it on that Kubernetes.
 
    Otherwise it publishes a GitHub release. The notes of the release are the section of its
    version, and the release carries `release.json`. In eh-os, the job also publishes the chart in
@@ -188,9 +190,10 @@ unless it breaks something. To release a higher version, add `-f version=X.Y.Z` 
 release. The release adds no commit after the merge, so `main` keeps the version of the release.
 
 If the merge commit fails a check of the workflow, or a costly check fails, the workflow does not
-tag the commit. It opens an issue that says why. If the workflow fails before it decides, it opens
-the issue "The release workflow fails before it decides", or comments on it when it is open. The
-issue names the commit and the run. Read that run of `release-pull-request` to find the cause.
+tag the commit. It opens an issue that says why. If the workflow fails or reaches its time limit
+before it decides, it opens the issue "The release workflow fails before it decides", or comments on
+it when it is open. The issue names the commit and the run. Read that run of `release-pull-request`
+to find the cause.
 
 First, check if the tag `vX.Y.Z` exists: `git ls-remote --tags origin vX.Y.Z`. If it exists, the
 workflow tagged the commit before it failed, and a new run refuses the commit. Then read the run of
@@ -229,14 +232,19 @@ repository. Preparing the notes and `release.json` is one job, with read access 
 them is another, which runs only `gh`, in the environment `release`, and checks first that the
 tag still names the commit prepared. In eh-os what installs the release, and the notes, are made
 by a third job before them, which compiles nothing. A fourth job fetches the dependencies that
-preparing compiles. It holds the permission to start a workflow, which getting a token for
-EHOS's private dependencies needs, and compiles nothing. Each publishing job holds one permission to
-write, to push the chart or to create the release, and checks first that `release.json` names
-exactly what that third job made, and that each file is the one it hashed: code compiled while
-`release.json` was written cannot change the chart, the modules or the notes. Which tags may be
+preparing compiles, with read access only, and compiles nothing. A fifth job, with read access
+only, compiles `ehos_platform` before the third job, to read the k3s that the cluster tests run
+on. It compiles only a commit on `main`. The third job takes one value from it, and checks its
+form and that it was read from the same commit. When the job "Oldest Kubernetes"
+proves the oldest Kubernetes, it runs the code of the cluster tests, with read access only, after
+Prepare. Each publishing job holds one permission to write, to push the chart or to create the
+release. It checks first that `release.json` names exactly what that third job made, and that
+each file is the one that the third job or Prepare hashed. So code compiled while `release.json`
+was written cannot change the chart, the modules or the notes. If the code of the cluster tests
+puts another `release.json` in place of Prepare's, the release stops. Which tags may be
 released is that environment's deployment rule and the repository's tag ruleset, the
 maintainer's settings; who must approve a release is
-the environment's too, where the GitHub plan allows reviewers on a private repository.
+the environment's too.
 
 The section is taken with [parse-changelog](https://github.com/taiki-e/parse-changelog) and the
 release published with `gh release create`. In ehos_contract the notes are each package's
@@ -248,7 +256,8 @@ only points to it and to each changelog at the tag; a reader of a release's note
 ### A published release cannot change
 
 Releases are immutable in eh-os, ehos-tools and ehos_contract: each repository has the setting on.
-After a release is published, GitHub refuses to add, replace or remove its files, and refuses to
+The setting covers each release published since 29 November 2026. An earlier one can still be
+changed. After a release is published, GitHub refuses to add, replace or remove its files, and refuses to
 move its tag. GitHub also signs an attestation of the release and the digests of its files.
 
 - **Each release job creates the release with all its files**, in one `gh release create`. No job
@@ -268,12 +277,14 @@ documents already are, `<name>/v<N>`:
 
 | Interface | What it is | Produced by | Accepted by |
 | --- | --- | --- | --- |
-| `ehos.api` | EHOS's API | `ehos` | `ehosctl`, a workload reading the people |
+| `ehos.api` | EHOS's API | `ehos` | `ehosctl`, a workload reading the people, asking what they may do or sending mail |
 | `ehos.yaml` | An application's `ehos.yaml` ([ehos-yaml.md](ehos-yaml.md)) | `ehos_app`'s template | `ehos`, and `ehos_contract_auth`, which carries it into the manifest |
 | `ehos.manifest` | An application's manifest ([manifest.md](manifest.md)) | `ehos_contract` | `ehos` |
 | `ehos.credential` | The credential EHOS issues (D-33) | `ehos` | `ehos_contract_auth` |
 | `ehos_contract.api` | An application's routes, `/api/commands\|records\|queries/<app>.<name>` | `ehos_contract` | `ehosctl call` |
-| `ehos_contract.graph` | A contract's, a process module's or a domain's graph of what it declares, the `graph.v1` document (`mix ehos_contract.graph`) | `ehos_contract` | `ehos_contract_graph`; `ehos`, a domain's, with a deployment, decided, not built yet ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)) |
+| `ehos_contract.graph` | A contract's, a process module's or a domain's graph of what it declares, the `graph.v1` document (`mix ehos_contract.graph`) | `ehos_contract` | `ehos_contract_graph`; `ehos`, with a deployment or a build ([D-123](adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)) |
+| `ehos.bundle` | The index of a bundle, `bundle.json`: the files a deployment of one image takes ([bundle.md](bundle.md)) | `ehos_contract` | `ehos`, with a build; `ehosctl`, which registers a build from a bundle |
+| `ehos.assistant` | The capabilities an application opens to AI assistants, the assistant document | `ehos_contract` | `ehos`, with a deployment or a build ([D-214](adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md)) |
 
 A document's version is in the document (`schema:`), and the API's in its URL, `/api/v1`. Before
 1.0 `ehos.api/v1` may still change in a minor release, with a **Breaking:** line; `/api/v2` opens
@@ -284,8 +295,8 @@ page's `link` to the next one names its `/api/v1` path, whichever path the page 
 `ehos.credential` and `ehos_contract.api` carry theirs only in releases. A graph document names
 its own, `ehos_contract.graph.v1`, or `eh_os_contract.graph.v1` under the contract library's earlier
 name, which EHOS takes as well (#963), and changes only by addition: a reader of `/v1` reads every
-later one by ignoring what it does not know, a key, a kind or a value added since. EHOS will skip
-a graph document of another version and keep the deployment it came with (D-123, not built yet).
+later one by ignoring what it does not know, a key, a kind or a value added since. EHOS skips a
+graph document of another version and keeps the deployment it came with (D-123).
 
 A version is raised when a consumer of the previous one would read the new one wrongly. A
 consumer and a producer work together when what the consumer accepts includes what the producer
@@ -308,7 +319,9 @@ and the routes of `/api/v1`, read from the router:
   "commit": "<the commit the image was built from, or null>",
   "produces": ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
-              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
+              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3",
+              "ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3",
+              "ehos_contract.graph/v1", "eh_os_contract.graph/v1", "ehos.assistant/v1"],
   "requires": {"ehosctl": ">= 0.3.0"},
   "routes": [{"method": "GET", "path": "/api/v1/audit"}]
 }
@@ -317,6 +330,12 @@ and the routes of `/api/v1`, read from the router:
 - `requires.ehosctl` is the oldest `ehosctl` this EHOS serves in full. It is raised in the pull
   request that changes or removes a route `ehosctl` uses. The fragment of that change answers
   "Yes" to Breaking.
+- `accepts` lists each version of each document that EHOS reads with a deployment or a build:
+  `ehos.yaml`, the manifest, the bundle's index, the graph document under both names of the
+  contract library, and the assistant document. Each module that reads a format gives its own
+  versions, so the list and what EHOS reads agree.
+- A graph document names its version with a dot, `ehos_contract.graph.v1`. `accepts` names the
+  same version as an interface, `ehos_contract.graph/v1`.
 - `routes` lists every route below `/api/v1`, so a client can tell an EHOS that lacks one before
   calling it.
 - Without a credential the answer is 401, as for every route of the API.
@@ -338,6 +357,7 @@ Every release carries `release.json`, schema `ehos.release/v1`. A field is only 
 | `chart` | string | `ehos` only: the chart, `oci://ghcr.io/empoweredhouse/charts/ehos@sha256:…` |
 | `modules` | object | `ehos` only: the OpenTofu modules, `{"asset": "ehos-modules.tar.gz", "sha256": "<64 hex>"}`, the release's asset of that name |
 | `migrates` | boolean | `ehos` only: whether the governance database's migrations changed since the previous release |
+| `oldest_kubernetes` | string | `ehos` only: the oldest Kubernetes, `major.minor`, that a local cluster may run for the release, as "[The oldest Kubernetes](#the-oldest-kubernetes)" says |
 | `pins` | object | `ehosctl` only: component name to the version it creates from, `{"ehos_app": "0.6.1"}` |
 | `packages` | object | `ehos_contract` only: each package's name to its version |
 
@@ -351,12 +371,15 @@ EHOS's, written by `mix ehos.release.file` from `Ehos.Version`:
   "commit": "<the tag's commit>",
   "produces": ["ehos.api/v1", "ehos.bus/v1", "ehos.credential/v1"],
   "accepts": ["ehos.yaml/v1", "ehos.yaml/v2", "ehos.yaml/v3",
-              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3"],
+              "ehos.manifest/v1", "ehos.manifest/v2", "ehos.manifest/v3",
+              "ehos.bundle/v1", "ehos.bundle/v2", "ehos.bundle/v3",
+              "ehos_contract.graph/v1", "eh_os_contract.graph/v1", "ehos.assistant/v1"],
   "requires": {"ehosctl": ">= 0.3.0"},
   "image": "ghcr.io/empoweredhouse/ehos@sha256:<64 hex>",
   "chart": "oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>",
   "modules": {"asset": "ehos-modules.tar.gz", "sha256": "<64 hex>"},
-  "migrates": true
+  "migrates": true,
+  "oldest_kubernetes": "1.37"
 }
 ```
 
@@ -378,7 +401,6 @@ of eh-os or copies a digest from CI.
   a release left unapproved is run again. Read it by its digest:
 
   ```sh
-  helm registry login ghcr.io --username <you> --password-stdin   # while the repository is private
   helm pull oci://ghcr.io/empoweredhouse/charts/ehos@sha256:<64 hex>
   ```
 
@@ -399,3 +421,31 @@ of eh-os or copies a digest from CI.
   towards the next release. With no release before it, it is `true`. An upgrade that passes over
   any release that `migrates` changes the governance database, and migrations do not run
   backwards.
+
+### The oldest Kubernetes
+
+`ehosctl local` runs a released EHOS in a k3d cluster on a person's computer, from `ehosctl`
+0.79.0. k3d
+cannot move a cluster to another version of Kubernetes. So each release of EHOS names the oldest
+Kubernetes that a local cluster may run for it, in `oldest_kubernetes`. `ehosctl` refuses to
+upgrade an older cluster, and changes nothing there.
+
+- **The value is `major.minor`**, for example `1.37`. It is 1.37 today, because a policy of EHOS
+  refuses each new pod on 1.36 after the policy is made again.
+- **The `kubeVersion` of the chart is another value.** It is lower, because `helm install` only
+  warns on a cluster that `ehosctl` did not make.
+- **The release job proves the value.** The variable `OLDEST_K3S` of `.github/workflows/release.yml`
+  names a k3s of that Kubernetes, and `Ehos.Version` names its `major.minor`. A test holds the two
+  equal.
+  - If it is the same Kubernetes as the k3s that `ehos_platform` pins, the cluster tests that
+    passed on the commit prove it.
+  - If it is older, the job "Oldest Kubernetes" makes a cluster on `OLDEST_K3S`. It installs the
+    newest release and the commit over it, deploys an application, and makes the isolation policy
+    again. If one of these fails, the release stops. A run by hand of the release job runs it too.
+  - If it is newer, the release stops: no test ran EHOS on that Kubernetes.
+- **Lower the value only with a k3s that EHOS works on**, in `OLDEST_K3S` and in `Ehos.Version`
+  together. Raise it when a release needs a newer Kubernetes. A person with an older local cluster
+  then runs `ehosctl local down` and `ehosctl local up`, and loses the data of the cluster.
+
+A release published before this field has no `oldest_kubernetes`. A published `release.json`
+does not change, so `ehosctl local` refuses such a release.

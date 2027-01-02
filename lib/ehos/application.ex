@@ -27,7 +27,7 @@ defmodule Ehos.Application do
   alias Ehos.Installation.Domain.Checker, as: DomainChecker
   alias Ehos.SignIn.Pruner
 
-  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212: the processes a governance
+  # D-65, D-98, D-146, D-158, D-155, #129, D-110, D-145, D-171, D-203, D-212, D-263, D-266: the processes a governance
   # node starts beside the ones it always does, each on in a release. config/dev.exs, config/conformance.exs and
   # config/test.exs turn some off with `config :ehos, Ehos.Application, starts: [...]`, so EHOS run
   # from source does not poll or expire what the cluster's governance plane owns, and a test runs a
@@ -37,6 +37,7 @@ defmodule Ehos.Application do
     environment_expirer: true,
     build_expirer: true,
     role_binding_expirer: true,
+    changes_outside: true,
     domain_checker: true,
     mapping_checker: true,
     data_sessions: true,
@@ -44,7 +45,8 @@ defmodule Ehos.Application do
     trusted: true,
     licensing: true,
     refusals_flush: true,
-    unrecorded_flush: true
+    unrecorded_flush: true,
+    alerts: true
   ]
 
   @typedoc "Which of the optional processes a governance node starts."
@@ -53,6 +55,7 @@ defmodule Ehos.Application do
           environment_expirer: boolean(),
           build_expirer: boolean(),
           role_binding_expirer: boolean(),
+          changes_outside: boolean(),
           domain_checker: boolean(),
           mapping_checker: boolean(),
           data_sessions: boolean(),
@@ -60,14 +63,15 @@ defmodule Ehos.Application do
           trusted: boolean(),
           licensing: boolean(),
           refusals_flush: boolean(),
-          unrecorded_flush: boolean()
+          unrecorded_flush: boolean(),
+          alerts: boolean()
         }
 
   @typedoc """
   What `children/1` builds a node's processes from: its role; whether its endpoint serves, and so
   whether the probes' listener, the console's certificate and the four eyes' record start; the
-  probes' port, and the console certificate's directory and port, where they do; and which
-  optional processes start.
+  probes' port, and the console certificate's directory and port, where they do; this server as its
+  row says it (D-263); and which optional processes start.
   """
   @type settings :: %{
           role: Ehos.Role.t(),
@@ -75,15 +79,36 @@ defmodule Ehos.Application do
           health_port: pos_integer() | nil,
           tls: %{directory: Path.t(), port: pos_integer()} | nil,
           internal: EhosWeb.Internal.settings() | nil,
+          this_server: Ehos.Alerts.server(),
           starts: starts()
         }
 
   @impl true
   def start(_type, _args) do
+    # #2843: no argument of a function that a page's form reached when it stopped. Added first,
+    # since `:logger` runs the last filter added first: the one below then writes its line, and
+    # this one has no report left to walk.
+    :ok = Ehos.CrashArguments.add()
     # #1640: before any page runs, so no page's form reaches the logs while an upgrade rolls out.
     :ok = NewerDatabaseLog.add()
     settings = settings()
-    started(settings, preflight(settings.role))
+
+    with {:ok, pid} <- started(settings, preflight(settings.role)),
+         do: {:ok, pid, watched(settings)}
+  end
+
+  # The application's state, for `prep_stop/1`: this server, where its row is written.
+  defp watched(%{role: :governance, starts: %{alerts: true}, this_server: server}), do: server
+  defp watched(_settings), do: nil
+
+  @impl true
+  # D-263: first of all, before the connections drain, that this server was asked to stop. A node
+  # that ends by itself does not come here.
+  def prep_stop(nil), do: nil
+
+  def prep_stop(server) do
+    :ok = Ehos.Alerts.stopping(server)
+    server
   end
 
   @doc false
@@ -119,9 +144,19 @@ defmodule Ehos.Application do
           do: %{directory: Keyword.fetch!(tls, :directory), port: Keyword.fetch!(tls, :port)}
         ),
       internal: if(server?, do: Application.get_env(:ehos, :internal_listener)),
+      this_server: Ehos.Alerts.server(pod()),
       starts:
         :ehos |> Application.get_env(__MODULE__, []) |> Keyword.get(:starts, []) |> starts!()
     }
+  end
+
+  # Outside a cluster, the name of the host.
+  defp pod,
+    do: :ehos |> Application.fetch_env!(Ehos.Alerts) |> Keyword.fetch!(:pod) || hostname()
+
+  defp hostname do
+    {:ok, name} = :inet.gethostname()
+    to_string(name)
   end
 
   @doc """
@@ -208,11 +243,14 @@ defmodule Ehos.Application do
     # D-149: the data gateway's calls, on a listener, a pool and a certificate of their own.
     # D-212: the licenses this node holds in memory, checked.
     # D-212: the calls to the license server, as one node at a time makes each.
+    # D-263: before the endpoint, whose refusals it counts.
     [
       EhosWeb.Telemetry,
       Ehos.Repo,
       # D-33: read once at start; EHOS does not serve without a key to sign credentials with.
       Ehos.Credentials.Keys,
+      # D-257: the key of the second factors' secrets; EHOS does not serve without one.
+      Ehos.Accounts.SecondFactor.Vault,
       # D-212: the keys that may sign a license, and what the release revokes, read once at start.
       Ehos.Licensing.keys_child(),
       {Phoenix.PubSub, name: Ehos.PubSub},
@@ -234,6 +272,8 @@ defmodule Ehos.Application do
       {Task.Supervisor, name: EhosWeb.LinkRequests, max_children: 32},
       # D-151: the mail a requested promotion sends to the people it waits for, after it commits.
       {Task.Supervisor, name: Ehos.Promotions.WaitingMail, max_children: 8},
+      # D-257: the mail a requirement of a second factor sends to the people without one.
+      Ehos.Accounts.second_factor_mail_child(),
       # #1033: the deployments and registrations each caller reads the parts of at once.
       EhosWeb.PartsReaders,
       # #1620, D-41: the hosts and the events each manifest version names, read once on a node.
@@ -249,6 +289,7 @@ defmodule Ehos.Application do
       # D-145, #1000: the refusals past the audit record's bound, counted into EHOS's own logs.
       {Ehos.Audit.Unrecorded, flush: settings.starts.unrecorded_flush}
     ] ++
+      Ehos.Alerts.children(settings.this_server, settings.starts.alerts) ++
       started_if(settings.starts.trusted, Ehos.DeploymentIdentities.Trusted) ++
       Ehos.Licensing.node_children(settings.starts.licensing) ++
       tls(settings) ++
@@ -256,10 +297,12 @@ defmodule Ehos.Application do
       health_server(settings) ++
       EhosWeb.Internal.children(Map.get(settings, :internal)) ++
       four_eyes_recorded(settings.server?) ++
+      second_factor_key_logged(settings.server?) ++
       started_if(settings.starts.poller, Poller) ++
       started_if(settings.starts.environment_expirer, Expirer) ++
       started_if(settings.starts.build_expirer, Ehos.Builds.Expirer) ++
       started_if(settings.starts.role_binding_expirer, Ehos.RoleBindings.Expirer) ++
+      started_if(settings.starts.changes_outside, Ehos.Audit.ChangesOutside) ++
       started_if(settings.starts.pruner, Pruner) ++
       started_if(settings.starts.domain_checker, DomainChecker) ++
       started_if(settings.starts.mapping_checker, Ehos.Domains.Checker) ++
@@ -324,6 +367,19 @@ defmodule Ehos.Application do
   @spec four_eyes_recorded(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
   def four_eyes_recorded(true), do: [{Task, &Ehos.Installation.record_four_eyes_at_start/0}]
   def four_eyes_recorded(false), do: []
+
+  @doc false
+  # #2831: a server whose key of second factors cannot read its database's secrets says so as it
+  # starts, before anyone tries a code; not `mix run`, nor the tests, which serve nothing.
+  @spec second_factor_key_logged(boolean()) :: [Supervisor.child_spec() | {module(), term()}]
+  def second_factor_key_logged(true),
+    do: [
+      Supervisor.child_spec({Task, &Ehos.Accounts.log_second_factor_key/0},
+        id: :second_factor_key_logged
+      )
+    ]
+
+  def second_factor_key_logged(false), do: []
 
   # D-237: a server started without the prefixes an environment runs images from says so once, as
   # it starts; not `mix run`, nor the tests, which serve nothing.

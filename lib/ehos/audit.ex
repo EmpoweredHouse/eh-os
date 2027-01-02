@@ -35,7 +35,7 @@ defmodule Ehos.Audit do
 
   use Boundary,
     deps: [Ehos.Authority, Ehos.RateLimit, Ehos.Repo, Ehos.Text],
-    exports: [Actor, Event, NewerDatabase, NewerDatabaseLog, Unrecorded]
+    exports: [Actor, ChangesOutside, Event, NewerDatabase, NewerDatabaseLog, Unrecorded]
 
   import Ecto.Query, warn: false
 
@@ -53,14 +53,36 @@ defmodule Ehos.Audit do
     "api.call" => "Call EHOS's API with a verified credential",
     "page.open" => "Open a console page that needs a capability",
     "person.email_change_request" => "Ask to change one's own email address",
-    "person.email_change" => "Change one's own email address with the link mailed for it",
+    "person.email_change_confirm" =>
+      "Confirm a change of one's own email address from the old or the new mailbox, or with a " <>
+        "people manager's code for the old one (D-257)",
+    "person.email_change" =>
+      "Change one's own email address, once both mailboxes, or the new one and a code, confirmed it",
+    "person.mailbox_code" =>
+      "Give a person a code that stands in for their mailbox once, such as a lost old address (D-257)",
     "person.password_change" => "Change one's own password",
+    "person.second_factor_link" =>
+      "Ask for a link that shows one's mailbox before one sets up 2FA (D-257)",
+    "person.second_factor_add" => "Add a passkey or an authenticator app of one's own (D-257)",
+    "person.second_factor_rename" =>
+      "Name a passkey or an authenticator app of one's own again (D-257)",
+    "person.second_factor_remove" =>
+      "Remove a passkey or an authenticator app of one's own (D-257)",
+    "person.recovery_codes" => "Make new recovery codes of one's own (D-257)",
+    "person.second_factors_remove" =>
+      "Reset the 2FA of another person, as a people manager or with a command on the server, " <>
+        "after a lost phone (D-257)",
+    "person.second_factor_count" =>
+      "Let another person enter their 2FA codes again, after too many wrong " <>
+        "codes (D-257)",
     "person.password_reset" => "Have EHOS mail a person a link that resets their password",
     "person.invite" => "Invite a person",
     "person.invitation_resend" =>
       "Have EHOS mail an invited person the invitation link of their application again",
     "person.rename" => "Change a person's name, one's own or someone else's",
     "person.read" => "Read the people (recorded only when refused, D-80)",
+    "person.check_capabilities" =>
+      "Check which people hold capabilities of an application (recorded only when refused, D-259)",
     "environment.read" => "Read the environments (recorded only when refused, D-82)",
     "resource.read" => "Read the resources (recorded only when refused, D-82)",
     "installation.read" =>
@@ -69,6 +91,11 @@ defmodule Ehos.Audit do
       "Read the company's DNS records for the installation and their state (recorded only when refused, D-162)",
     "installation.domain_check" =>
       "Check the company's DNS records at its name servers now (recorded only when refused, D-162)",
+    "installation.second_factor_requirement" =>
+      "Require 2FA of everyone from a date, move the date, or turn it off (D-257)",
+    "installation.second_factor_renewal" =>
+      "Cover everyone again with the requirement of 2FA, as a new Enterprise license ends a " <>
+        "lapse, giving each person it newly covers days to set it up (D-257)",
     "installation.four_eyes" =>
       "Start a server with four eyes on promotions as the chart set it (recorded when it changes, D-128)",
     "audit.read" => "Read the audit record (recorded only when refused)",
@@ -87,7 +114,7 @@ defmodule Ehos.Audit do
       "Bind roles in an ephemeral environment from its environment template's role entries",
     "manifest.read" => "Read an application's versions (recorded only when refused)",
     "manifest.submit" => "Submit an application manifest",
-    "manifest.review" => "Compare a manifest version with the one in force",
+    "manifest.review" => "Compare a manifest version with the current one",
     "manifest.activate" => "Activate a manifest version in an environment",
     "deployment.read" =>
       "Read an application's deployments in an environment (recorded only when refused)",
@@ -106,7 +133,7 @@ defmodule Ehos.Audit do
     "promotion.read" =>
       "Read an application's candidates and promotions (recorded only when refused)",
     "deployment.rotate" =>
-      "Roll a deployment in force to a secret's new version, as that secret's setting decided",
+      "Roll a current deployment to a secret's new version, as that secret's setting decided",
     "environment.create" => "Create an environment",
     "environment.remove" => "Remove an environment",
     "environment.extend" => "Extend an ephemeral environment's life",
@@ -192,6 +219,18 @@ defmodule Ehos.Audit do
     "license.install" => "Install a license on the installation (D-212)",
     "license.register" =>
       "Register the installation with the license server, which gives a code to enter (D-212)",
+    "license.receive" =>
+      "Keep the license that the license server sends in its answer to a registration, or the " <>
+        "licenses and revocations in its answer to a report (D-212)",
+    "license.release_revocation" =>
+      "Record the revocations of keys and licenses that the release names, when a node first " <>
+        "finds one that covers a license the installation holds (D-247)",
+    "license.end" =>
+      "Write when an Enterprise license that ended by its time stopped turning on its features " <>
+        "(D-247)",
+    "license.second_factor_cover" =>
+      "Write when the cover of the required 2FA ends, from the licenses the " <>
+        "installation holds, where the end stored was out of date as a node loaded them (D-257)",
     "license.refresh" => "Send the installation's report to the license server now (D-212)",
     "license.report" => "Send the license server the full report, or only its minimum (D-212)",
     "license.request_enterprise" =>
@@ -235,6 +274,9 @@ defmodule Ehos.Audit do
     "data.session.tunnel" =>
       "Open a tunnel to a database session through the data gateway (recorded only when " <>
         "refused, D-195)",
+    "rights.change_outside" =>
+      "Change a right straight in the database, past EHOS: a report the database adds itself " <>
+        "when no decision explains a change (D-266)",
     "telemetry.read" =>
       "Read the logs of an application's environment, or EHOS's own, with the filters, never a line"
   }

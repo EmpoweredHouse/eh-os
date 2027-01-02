@@ -752,7 +752,9 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
   ## ehosctl db tunnel
 
   # `ehosctl db tunnel` with no terminal: it prints the connection and waits until the session's
-  # end, or until a tunnel says it ended. What it printed is read until the connection's last line.
+  # end, or until a tunnel says it ended. What it printed is read until the connection's last line:
+  # each value on a line of its own, its label at the line's start and the value after spaces, as
+  # ehosctl's `Output.fields/1` writes it from 0.75.0 on.
   defp tunnel!(terminal, flags) do
     port = open_port(terminal, ["db", "tunnel" | @app ++ flags])
     {:os_pid, os_pid} = Port.info(port, :os_pid)
@@ -762,7 +764,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
     [_all, id] = Regex.run(~r/Opened the data session ([0-9a-f-]{36}) /, output)
 
     printed = fn label ->
-      Regex.run(~r/^\s+#{label}\s+(.+)$/m, output) |> List.last() |> String.trim()
+      Regex.run(~r/^#{label} +(.+)$/m, output) |> List.last() |> String.trim()
     end
 
     passfile = Regex.run(~r/in the password file (\S+)/, output) |> List.last()
@@ -777,7 +779,7 @@ defmodule Ehos.Cluster.DataSessionsClosingTest do
       database: printed.("Database"),
       user: printed.("User"),
       ca: printed.("CA"),
-      jdbc: Regex.run(~r/^JDBC:\s+(\S+)$/m, output) |> List.last(),
+      jdbc: Regex.run(~r/^JDBC +(\S+)$/m, output) |> List.last(),
       password: passfile |> File.read!() |> String.trim_trailing() |> pgpass_password()
     }
   end

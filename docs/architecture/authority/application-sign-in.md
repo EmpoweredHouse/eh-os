@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-9.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-66](../../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-70](../../adr/0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md), [D-71](../../adr/0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md), [D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md), [D-113](../../adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md), [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md), [D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md), [D-242](../../adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)
+**Records:** [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-66](../../adr/0066-pkce-stays-required-and-the-conformance-gate-runs-the-basic-modules-with-private-key-jwt.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-70](../../adr/0070-an-application-s-side-agrees-to-another-s-pages-on-its-environment-tab-and-the-agreement-lasts-until-withdrawn.md), [D-71](../../adr/0071-nonce-stays-required-and-the-conformance-gate-expects-the-request-without-nonce-to-fail.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md), [D-89](../../adr/0089-ehosctl-signs-a-person-in-as-a-public-client-through-a-loopback-redirect-and-gets-each-credential-by-renewal.md), [D-113](../../adr/0113-how-long-a-sign-in-lasts-is-set-when-ehos-is-installed-and-every-application-is-told.md), [D-166](../../adr/0166-on-a-developer-s-computer-an-application-signs-a-person-in-as-an-actor-of-its-domain-with-a-key-it-makes-at-start-and-a-release-refuses-that-key.md), [D-168](../../adr/0168-the-development-sign-in-page-and-the-terminal-s-endpoint-ship-in-eh-os-contract-auth-and-an-application-mounts-them-in-dev-routes.md), [D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md), [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md), [D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md), [D-242](../../adr/0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md)
 
 <!-- /generated -->
 
@@ -78,11 +78,13 @@ described in [`ehosctl` and its two planes](../platform/ehosctl-planes.md).
 
 ## An AI assistant
 
-An AI assistant signs a person in as the terminal does: a client with no secret, a port on the
-person's machine for `mcp-inspector`, and the password at every sign-in. The person then consents
-on EHOS's page to read, or to read and write, in the one environment whose address the assistant
-named. The assistant gets an assistant token for that environment, never a credential for an
-application or for EHOS's API
+An AI assistant signs a person in as the terminal does, with the password at every sign-in. Its
+client has no secret, or proves itself with a key that its document names
+([D-219](../../adr/0219-ehos-knows-claude-ai-claude-code-and-chatgpt-whose-hosts-the-chart-names-by-default-and-an-assistant-s-client-may-prove-itself-with-a-key-its-document-names.md)).
+`mcp-inspector` returns to a port on the person's machine. The person then consents on EHOS's page
+to read, or to read and write, in the one environment whose address the assistant named. The
+assistant gets an assistant token for that environment, never a credential for an application or for
+EHOS's API
 ([D-214](../../adr/0214-a-person-reaches-applications-from-an-ai-assistant-through-one-mcp-server-ehos-runs-signed-in-as-themselves-with-a-fixed-set-of-tools-over-what-each-application-opens-to-assistants.md),
 [D-215](../../adr/0215-an-assistant-connects-to-one-environment-at-an-address-of-its-own-production-at-the-root-of-the-mcp-server-s-host.md)).
 [Reaching applications from an AI assistant](assistants.md) describes the rest.

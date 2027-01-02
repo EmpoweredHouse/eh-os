@@ -48,11 +48,14 @@ defmodule Ehos.LicensingTest do
              in_force: nil,
              licenses: [],
              known_features: ["sso"],
+             features: [%{name: "sso", label: "The example feature sso", on: false}],
              server: nil,
              registration: nil,
              report: %{full: true, next_at: nil, last: nil},
              enterprise_request: nil,
-             enterprise: nil
+             enterprise: nil,
+             warning: nil,
+             lapses: []
            }
 
     refute Licensing.enabled?(ExampleFeature.feature("sso"))

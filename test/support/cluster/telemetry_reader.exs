@@ -23,12 +23,14 @@ alias Ehos.RoleBindings
 
 # What the prelude may bind besides `run`: `environment`, ledger's environment to bind the reader
 # in (`production` unless given), and `role` (`ehos.application_administrator` unless given);
-# `ehos.platform_operator` is bound at the whole platform (D-102, #495).
+# `ehos.platform_operator` and `ehos.administrator` are bound at the whole platform (D-102, #495,
+# D-244).
 given = Map.new(binding())
 role = Map.get(given, :role, "ehos.application_administrator")
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
     admin = Scope.for_person(administrator.())
     ledger = Applications.get_application_by_name("ledger")
     name = Map.get(given, :environment, "production")
@@ -39,7 +41,7 @@ role = Map.get(given, :role, "ehos.application_administrator")
     reader = invite.("reader-#{run}@ledger.test")
 
     scope =
-      if role == "ehos.platform_operator",
+      if role in ["ehos.platform_operator", "ehos.administrator"],
         do: :platform,
         else: {:application, ledger.id, production.id}
 

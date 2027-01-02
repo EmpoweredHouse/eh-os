@@ -4,6 +4,12 @@
 and EHOS's API let them do, and the platform plane, how the installation administrator makes a
 server and installs and upgrades EHOS, which no route of the API offers
 ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)).
+`ehosctl local` runs a released EHOS in a k3d cluster on a person's computer. It is on the platform
+plane too, except `ehosctl local setup`. It invites the first administrator through the release
+command `Ehos.Release.invite/1`, as `ehosctl server invite` does, with no route
+([D-268](adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
+`ehosctl local setup` prepares that EHOS for applications through the API, as the person who
+signed in to it. It talks to no other installation.
 To keep the governed plane in step with the API, every route of EHOS's API, `/api/v1`, names here
 the `ehosctl` command that calls it, or the ehos-tools issue that will add one. A test
 (`test/ehos_web/ehosctl_routes_test.exs`) reads this table and the router, and fails when a route
@@ -61,13 +67,13 @@ words, starting with "None:".
 | DELETE | /api/v1/applications/:name/templates/:template/service-entries/:service | `ehosctl env template service-entry remove` (D-188, D-190, EmpoweredHouse/ehos-tools#1008) |
 | PUT | /api/v1/applications/:name/templates/:template/service-entries/:service/application | `ehosctl env template service-entry agree` (D-188, EmpoweredHouse/ehos-tools#1008) |
 | DELETE | /api/v1/applications/:name/templates/:template/service-entries/:service/application | `ehosctl env template service-entry withdraw` (D-188, EmpoweredHouse/ehos-tools#1008) |
-| GET | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people show` (D-161, EmpoweredHouse/ehos-tools#836) |
-| POST | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people agree` (D-161, EmpoweredHouse/ehos-tools#836) |
+| GET | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people show` (D-161, EmpoweredHouse/ehos-tools#836); the two parts of an agreement (D-259) since ehosctl 0.79.0 (EmpoweredHouse/ehos-tools#1800) |
+| POST | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people agree` (D-161, EmpoweredHouse/ehos-tools#836); the two parts of an agreement (D-259) since ehosctl 0.79.0 (EmpoweredHouse/ehos-tools#1800) |
 | DELETE | /api/v1/applications/:name/templates/:template/people | `ehosctl env template people withdraw` (D-161, EmpoweredHouse/ehos-tools#836) |
 | GET | /api/v1/applications/:name/environments/:environment/sign-in | `ehosctl apps sign-in list` |
 | POST | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/sign-in/:client | `ehosctl apps sign-in withdraw` |
-| POST | /api/v1/applications/:name/environments/:environment/people | `ehosctl people agree` |
+| POST | /api/v1/applications/:name/environments/:environment/people | `ehosctl people agree`; the two parts of an agreement (D-259) since ehosctl 0.79.0 (EmpoweredHouse/ehos-tools#1800) |
 | DELETE | /api/v1/applications/:name/environments/:environment/people | `ehosctl people withdraw` |
 | POST | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail agree` |
 | DELETE | /api/v1/applications/:name/environments/:environment/mail | `ehosctl mail withdraw` |
@@ -94,12 +100,12 @@ words, starting with "None:".
 | GET | /api/v1/environments/:name/events | EmpoweredHouse/ehos-tools#1212, for a command that lists the integration events in force in an environment: what each application the caller may see there publishes and subscribes to |
 | GET | /api/v1/applications/:name/deployments/:id/graph | `ehosctl graph` (D-134) |
 | GET | /api/v1/applications/:name/deployments/:id/graph/:kind/:ref | `ehosctl graph --domain`, `--contract` or `--process` (D-134) |
-| GET | /api/v1/environment-templates | `ehosctl env template list`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |
-| POST | /api/v1/environment-templates | `ehosctl env template create` |
+| GET | /api/v1/environment-templates | `ehosctl env template list`, `ehosctl local setup`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |
+| POST | /api/v1/environment-templates | `ehosctl env template create`, `ehosctl local setup` |
 | GET | /api/v1/environment-templates/:name | `ehosctl env template show`; its `secret_defaults`, EmpoweredHouse/ehos-tools#470 |
-| PATCH | /api/v1/environment-templates/:name | `ehosctl env template update` |
+| PATCH | /api/v1/environment-templates/:name | `ehosctl env template update`, `ehosctl local setup` |
 | DELETE | /api/v1/environment-templates/:name | `ehosctl env template remove` |
-| POST | /api/v1/environment-templates/:name/bindings | `ehosctl env template bind` |
+| POST | /api/v1/environment-templates/:name/bindings | `ehosctl env template bind`, `ehosctl local setup` |
 | DELETE | /api/v1/environment-templates/:name/bindings/:kind | `ehosctl env template unbind` |
 | POST | /api/v1/environments/:name/bindings | `ehosctl env bind` |
 | DELETE | /api/v1/environments/:name/bindings/:id | `ehosctl env unbind` |
@@ -107,6 +113,9 @@ words, starting with "None:".
 | GET | /api/v1/installation | `ehosctl status`; a lowered `database_channel_binding` in EmpoweredHouse/ehos-tools#1669, in no ehosctl release yet |
 | GET | /api/v1/installation/domain | EmpoweredHouse/ehos-tools#832, `ehosctl status domain`, which exits 1 while a record is not right (D-162) |
 | POST | /api/v1/installation/domain/check | EmpoweredHouse/ehos-tools#832, `ehosctl status domain --check` (D-162) |
+| GET | /api/v1/installation/second-factor-requirement | `ehosctl second-factor show` (D-257, in no ehosctl release yet); whom it covers after the Enterprise license ends, EmpoweredHouse/ehos-tools#1897 |
+| PUT | /api/v1/installation/second-factor-requirement | `ehosctl second-factor require --from DAY` (D-257, in no ehosctl release yet); whom it covers after the Enterprise license ends, EmpoweredHouse/ehos-tools#1897 |
+| DELETE | /api/v1/installation/second-factor-requirement | `ehosctl second-factor off` (D-257, in no ehosctl release yet) |
 | GET | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains`, which exits 1 while a domain is not active (D-155); `?application=<name>` lists the domains of one application, EmpoweredHouse/ehos-tools#1656, `ehosctl domains --app <application>` |
 | POST | /api/v1/domains | EmpoweredHouse/ehos-tools#853, `ehosctl domains map <domain> --app <application> --env <environment> [--entry <entry>]` (D-155) |
 | GET | /api/v1/domains/:name | EmpoweredHouse/ehos-tools#853, `ehosctl domains show` (D-155) |
@@ -114,7 +123,7 @@ words, starting with "None:".
 | GET | /api/v1/assistant-clients | `ehosctl assistant-clients` (ehosctl 0.67.0, D-214), which lists the known AI assistants from ehosctl 0.69.0 (D-219) |
 | POST | /api/v1/assistant-clients | `ehosctl assistant-clients add <name-or-url> [--on-computer]` (ehosctl 0.67.0; a name from 0.69.0, D-219) |
 | DELETE | /api/v1/assistant-clients/:id | `ehosctl assistant-clients remove <url>`, which finds the id by its URL (ehosctl 0.67.0, D-214) |
-| GET | /api/v1/license | `ehosctl license show` (D-212) |
+| GET | /api/v1/license | `ehosctl license show` (D-212); EmpoweredHouse/ehos-tools#1801 adds the line of the Enterprise features and whether each is on (D-247), and EHOS's #2924 the warning and the lapses, which `ehosctl` prints with the end and the days left (D-247, EmpoweredHouse/ehos-tools#1809) |
 | POST | /api/v1/license | `ehosctl license install <file>` (D-212) |
 | POST | /api/v1/license/register | `ehosctl license register`, which shows the code and waits for the license (D-212) |
 | POST | /api/v1/license/refresh | `ehosctl license refresh` (D-212) |
@@ -130,9 +139,10 @@ words, starting with "None:".
 | GET | /api/v1/me/assistant-sign-ins | `ehosctl assistants` (ehosctl 0.66.0) |
 | DELETE | /api/v1/me/assistant-sign-ins/:id | `ehosctl assistants end` (ehosctl 0.66.0) |
 | GET | /api/v1/me/assistants | `ehosctl assistants`, which shows the MCP server's addresses before the sign-ins (ehosctl 0.69.0, EmpoweredHouse/ehos-tools#1495) |
-| GET | /api/v1/people-agreements | `ehosctl people agreements` |
+| GET | /api/v1/people-agreements | `ehosctl people agreements`; the two parts of an agreement (D-259) since ehosctl 0.79.0 (EmpoweredHouse/ehos-tools#1800) |
 | GET | /api/v1/mail-agreements | `ehosctl mail agreements` |
-| GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email |
+| GET | /api/v1/people | `ehosctl people list`; `people show`, `rename`, `disable` and `enable` to find a person named by email. None for `in=application`: it is the list of an application, and whoever manages role bindings lists those people already (D-259). None for `capability`, which goes only with it |
+| POST | /api/v1/people/capability-checks | None: only an application's workload may ask it, with its own credential, and `ehosctl` acts as a person (D-259) |
 | POST | /api/v1/people | `ehosctl people invite` |
 | GET | /api/v1/people/:id | `ehosctl people show` |
 | PATCH | /api/v1/people/:id | `ehosctl people rename` |
@@ -140,12 +150,17 @@ words, starting with "None:".
 | POST | /api/v1/people/:id/enable | `ehosctl people enable` |
 | POST | /api/v1/people/:id/password-reset | `ehosctl people reset-password` (D-163, EmpoweredHouse/ehos-tools#844), which sends a person who has not joined a new invitation link (EmpoweredHouse/eh-os#2519) |
 | POST | /api/v1/people/:id/invitation-resend | `ehosctl people resend-invitation` (D-207, eh-os#1470) |
+| POST | /api/v1/people/:id/mailbox-codes | EmpoweredHouse/ehos-tools#1762, `ehosctl people mailbox-code` (D-257, eh-os#2778) |
+| DELETE | /api/v1/people/:id/second-factors | `ehosctl people remove-second-factors` (D-257, EmpoweredHouse/ehos-tools#1781, in no ehosctl release yet) |
+| POST | /api/v1/people/:id/second-factor-count | `ehosctl people allow-codes` (D-257, EmpoweredHouse/ehos-tools#1781, in no ehosctl release yet) |
 | DELETE | /api/v1/people/:id/terminals | `ehosctl people sign-out` |
 | GET | /api/v1/platform/logs | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform` |
 | GET | /api/v1/platform/logs/tail | EmpoweredHouse/ehos-tools#223, `ehosctl logs --platform --follow` |
+| GET | /api/v1/platform/security-logs | EmpoweredHouse/ehos-tools#1681, `ehosctl logs --security` |
+| GET | /api/v1/platform/security-logs/tail | EmpoweredHouse/ehos-tools#1681, `ehosctl logs --security --follow` |
 | GET | /api/v1/resources | `ehosctl resources list` |
-| GET | /api/v1/resources/:name | `ehosctl resources show`, `ehosctl resources check` (EmpoweredHouse/ehos-tools#992) |
-| POST | /api/v1/resources/:name/classify | `ehosctl resources classify` |
+| GET | /api/v1/resources/:name | `ehosctl resources show`, `ehosctl local setup`, `ehosctl resources check` (EmpoweredHouse/ehos-tools#992) |
+| POST | /api/v1/resources/:name/classify | `ehosctl resources classify`, `ehosctl local setup` |
 | GET | /api/v1/role-bindings | `ehosctl role-bindings list`, which shows the end and the reason of a role binding to a production environment's data, `expires_at` and `reason`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | POST | /api/v1/role-bindings | `ehosctl role-bindings bind`; `duration` and `reason`, for a role binding to a production environment's data, are its `--for` and `--reason`, from ehosctl 0.52.0 on (D-203, EmpoweredHouse/ehos-tools#1164) |
 | DELETE | /api/v1/role-bindings/:id | `ehosctl role-bindings unbind` |
@@ -205,6 +220,10 @@ when an action has no row, a row names no action, or a route named here is not t
 | license.register | `POST /api/v1/license/register` (D-212) |
 | license.report | `PUT /api/v1/license/report` (D-212) |
 | license.open_enterprise_page | `POST /api/v1/license/enterprise-page` (D-251) |
+| license.receive | None: the governance plane's own decision, as it keeps the license server's answer to a registration or to a report (D-212) |
+| license.release_revocation | None: the governance plane's own decision, as a node first finds a revocation of the release that covers a license the installation holds (D-247) |
+| license.second_factor_cover | None: the governance plane's own decision, as a node that loads the licenses finds the stored end of the required second factor's cover out of date (D-257) |
+| license.end | None: the governance plane's own decision, as it writes when an Enterprise license that ended by its time stopped turning on its features (D-247) |
 | license.request_enterprise | None: EHOS before D-251 was amended on 20 December 2026 sent the Enterprise request itself, which no route does now |
 | parked_message.deliver | `POST /api/v1/environments/:name/parked` with `action` `deliver` (D-216) |
 | parked_message.drop | `POST /api/v1/environments/:name/parked` with `action` `drop` (D-216) |
@@ -237,6 +256,8 @@ when an action has no row, a row names no action, or a route named here is not t
 | installation.read | `GET /api/v1/installation` |
 | installation.domain_read | `GET /api/v1/installation/domain` |
 | installation.domain_check | `POST /api/v1/installation/domain/check` |
+| installation.second_factor_renewal | None: the governance plane's own decision, as a write of licenses ends a lapse of the Enterprise license that turns on the required second factor (D-257) |
+| installation.second_factor_requirement | `PUT /api/v1/installation/second-factor-requirement`, `DELETE /api/v1/installation/second-factor-requirement` (D-257) |
 | manifest.activate | None: nobody puts a version in force by hand since D-154; the action names the activations recorded before it |
 | manifest.read | `GET /api/v1/applications/:name/versions`, recorded only when refused |
 | manifest.review | `GET /api/v1/applications/:name/versions/:digest/review` |
@@ -248,12 +269,22 @@ when an action has no row, a row names no action, or a route named here is not t
 | people.agree | `POST /api/v1/applications/:name/environments/:environment/people` |
 | people.agree_from_template | None of its own: the consequence of `POST /api/v1/deployments` by a person, of a version that asks to read people, in an ephemeral environment (D-161) |
 | people.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/people` |
+| person.check_capabilities | `POST /api/v1/people/capability-checks`, recorded only when refused (D-259) |
 | person.disable | `POST /api/v1/people/:id/disable` |
-| person.email_change | None: an address changes by the link mailed to it, opened in the browser |
-| person.email_change_request | None: an address changes in the browser, with the link mailed to it |
+| person.email_change | None: an address changes in the browser, once both mailboxes confirmed it (D-257) |
+| person.email_change_confirm | None: a person confirms a change of address in the browser, from a link mailed to each address or with a people manager's code (D-257) |
+| person.email_change_request | None: an address changes in the browser, with a link mailed to the old address and to the new one |
 | person.enable | `POST /api/v1/people/:id/enable` |
 | person.invitation_resend | `POST /api/v1/people/:id/invitation-resend` |
 | person.invite | `POST /api/v1/people` |
+| person.mailbox_code | `POST /api/v1/people/:id/mailbox-codes` (D-257) |
+| person.recovery_codes | None: a person makes recovery codes in the browser, which shows them once (D-257) |
+| person.second_factor_add | None: a person adds a passkey or an authenticator app in the browser, which shows the secret of an authenticator app (D-257) |
+| person.second_factor_count | `POST /api/v1/people/:id/second-factor-count` (D-257) |
+| person.second_factor_link | None: a person asks for the link that shows their mailbox in the browser where they add a phone (D-257) |
+| person.second_factor_remove | None: a person changes their own second factors in the browser, after a recent sign-in (D-257) |
+| person.second_factor_rename | None: a person changes their own second factors in the browser, after a recent sign-in (D-257) |
+| person.second_factors_remove | `DELETE /api/v1/people/:id/second-factors` (D-257); also `Ehos.Release.reset_second_factor/1` on the server, which the installation administrator runs |
 | person.password_change | None: a password stays in the browser ([D-87](adr/0087-ehosctl-is-one-tool-for-the-developer-and-the-operator-with-a-governed-plane-through-the-api-and-a-platform-plane-outside-it.md)) |
 | person.password_reset | `POST /api/v1/people/:id/password-reset` |
 | person.read | `GET /api/v1/people`, `GET /api/v1/people/:id` |
@@ -270,6 +301,7 @@ when an action has no row, a row names no action, or a route named here is not t
 | resource.read | `GET /api/v1/resources`, `GET /api/v1/resources/:name` |
 | resource.register | None: the release task registers what the chart lists, not a person |
 | resource.unbind | `DELETE /api/v1/environments/:name/bindings/:id` |
+| rights.change_outside | None: the database reports a change of rights that no decision of EHOS explains, which no person does through EHOS ([D-266](adr/0266-the-database-traces-every-change-of-rights-in-a-table-the-server-cannot-write-and-reports-at-commit-each-one-with-no-audit-row-of-its-transaction.md)); `GET /api/v1/audit` reads it |
 | role_binding.bind | `POST /api/v1/role-bindings` |
 | role_binding.bind_from_template | None of its own: the consequence of `POST /api/v1/deployments` that first puts a version in force in an ephemeral environment (D-161) |
 | role_binding.expire | None: the governance plane's own decision, removing a role binding of `ehos.data_reader` or `ehos.data_writer` in a production environment once its end has passed (D-203) |
@@ -292,4 +324,4 @@ when an action has no row, a row names no action, or a route named here is not t
 | sign_in.authorize | `GET /oauth/authorize`, in the browser: for an application's pages ([D-64](adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md)) and for `ehosctl login` (D-89) |
 | sign_in.revoke | `POST /oauth/revoke`, for the terminal that asks (`ehosctl logout`); `DELETE /api/v1/me/terminals/:id`, `DELETE /api/v1/me/assistant-sign-ins/:id`, `DELETE /api/v1/people/:id/terminals` |
 | sign_in.withdraw | `DELETE /api/v1/applications/:name/environments/:environment/sign-in/:client` |
-| telemetry.read | `GET /api/v1/applications/:name/environments/:environment/logs`, `GET /api/v1/platform/logs`, and their `/tail`, which follow them |
+| telemetry.read | `GET /api/v1/applications/:name/environments/:environment/logs`, `GET /api/v1/platform/logs`, `GET /api/v1/platform/security-logs`, and their `/tail`, which follow them |

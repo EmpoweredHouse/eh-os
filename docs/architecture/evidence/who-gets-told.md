@@ -25,8 +25,8 @@ not, and a process module's conformance report names it. Nobody is sent anything
 
 ## What is not built
 
-- **Delivery.** Nothing sends a finding to anyone: EHOS sends its own mail only to sign people in,
-  invite them, confirm a changed address and tell an approver that a promotion waits for them
+- **Delivery.** Nothing sends a finding to anyone: EHOS sends its own mail only about a person's
+  account and sign-in, and to tell an approver that a promotion waits for them
   ([promotion to production](../operation/promotion.md#who-is-told)), and an application's only as
   its mail agreement allows
   ([the mail an application sends](../authority/application-mail.md)).

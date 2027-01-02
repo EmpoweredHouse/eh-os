@@ -1,0 +1,47 @@
+{{- /*
+The key that encrypts the secrets of second factors in the governance database (D-257), unless an
+existing secret is named: 32 random bytes in Base64, under `second-factor-key`. The first install
+generates it; an upgrade reads it back, so every factor added before still works. The secret
+outlives an uninstall. A render without a cluster (`helm template`, Argo CD) cannot read it back
+and would generate a new key on every render, and every code from an app would be refused:
+values.yaml and the README say to name an existing secret there. The value is missing under
+`--reuse-values` from before it existed, which means the generated secret.
+
+#3047: a governance plane in the cluster whose server names SECOND_FACTOR_KEY had a key, so a secret
+without one is a lost key, not a first install, and a new one stops the render. An EHOS before 0.48.0
+names none, and gets its first key. After an uninstall no governance plane is left to ask, and a
+reinstall makes a key, which `ehosctl server restore-keys` then replaces. Whoever lost the key for
+good makes the secret by hand (docs/INSTALLING.md), so no value stays behind that turns this off.
+*/ -}}
+{{- if not (dig "secondFactorKey" "existingSecret" "" .Values.governance) }}
+{{- $name := include "ehos.secondFactorKeySecret" . -}}
+{{- $namespace := include "ehos.namespace" . -}}
+{{- $kept := dig "data" "second-factor-key" "" (lookup "v1" "Secret" $namespace $name) -}}
+{{- $governance := include "ehos.name" (dict "context" . "component" "governance") -}}
+{{- $read := "" -}}
+{{- range dig "spec" "template" "spec" "containers" list (lookup "apps/v1" "Deployment" $namespace $governance) -}}
+{{- range .env -}}
+{{- if eq .name "SECOND_FACTOR_KEY" -}}
+{{- $read = dig "valueFrom" "secretKeyRef" "name" $name . -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- if and $read (not $kept) (ne $read $name) -}}
+{{- fail (printf "The governance plane runs with the key of second factors in the Secret %s, but governance.secondFactorKey.existingSecret does not name that Secret. With a new key, EHOS would refuse every code from a phone that people added before. Make sure that the Secret %s holds the key. Then set governance.secondFactorKey.existingSecret to %s, and run the command again." $read $read $read) -}}
+{{- else if and $read (not $kept) -}}
+{{- fail (printf "The governance plane runs with a key of second factors, but the Secret %s does not hold the key of second factors. With a new key, EHOS would refuse every code from a phone that people added before. Do not restart the governance plane: it can have the last copy of the key. Put the key back with `ehosctl server restore-keys <recovery kit>.age --installation <installation>`, and run the command again. If you have no recovery kit, read \"Make the Secret of the key of second factors again\" in docs/INSTALLING.md of eh-os." $name) -}}
+{{- end -}}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  namespace: {{ $namespace }}
+  labels:
+    {{- include "ehos.labels" . | nindent 4 }}
+    app.kubernetes.io/component: governance
+  annotations:
+    helm.sh/resource-policy: keep
+type: Opaque
+data:
+  second-factor-key: {{ $kept | default (randBytes 32 | b64enc) }}
+{{- end }}

@@ -7,6 +7,8 @@ consulted: []
 
 # D-80 · EHOS's API lists people for `ehos.people.read` and manages them for `ehos.people.manage`, a person has a name, and sign-in offers `email` and `profile`
 
+*Extended by [D-259](0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md) (accepted, 23 December 2026, not built yet):* an application's workload may list only the people with a role in it in its environment, and ask whether named people hold its capabilities there.
+
 *Narrowed by [D-242](0242-a-person-the-company-lets-in-is-a-person-in-ehos-and-a-person-who-comes-to-one-application-by-themselves-is-an-account-of-that-application.md) (accepted, 16 December 2026, not built yet):* "whoever signs in to any application is a person in EHOS" holds for the people the company lets in; a person who comes to one application by themselves is an account of that application, and becomes a person in EHOS only if someone in the company later invites them, as a new identity; the account stays the application's.
 
 ## Context and problem statement

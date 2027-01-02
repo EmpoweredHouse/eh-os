@@ -3,8 +3,8 @@ defmodule EhosWeb.FirstVisitTest do
   # one submission, and someone who may not open the console goes on to their application.
   use EhosWeb.ConnCase, async: true, group: :ledger_application
 
+  import EhosWeb.PlainPage
   import Ecto.Query
-  import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Ehos.ClusterMocks
@@ -32,54 +32,36 @@ defmodule EhosWeb.FirstVisitTest do
       {deployment, environment} = serving(c)
       {person, token} = invited(deployment, environment)
 
-      {:ok, view, html} = live(c.conn, ~p"/people/log-in/#{token}")
+      %{html: html} = view = open_page(c.conn, ~p"/people/log-in/#{token}")
 
       assert html =~ "You are invited to ledger."
       assert html =~ "Set a password to create your account."
 
-      assert view |> element("#invitation_email") |> render() =~
-               ~s(value="#{person.email}")
+      assert on_page?(view, ~s(#invitation_email[value="#{person.email}"]))
 
-      refute has_element?(view, "#without_password_form")
+      refute on_page?(view, "#without_password")
 
       assert Accounts.get_invitation(token) ==
                {Repo.get!(Person, person.id), {deployment.application_id, environment.id}}
-    end
-
-    test "says on the page why a password is refused, and posts nothing", c do
-      {deployment, environment} = serving(c)
-      {_person, token} = invited(deployment, environment)
-      {:ok, view, _html} = live(c.conn, ~p"/people/log-in/#{token}")
-
-      view
-      |> form("#invitation_form",
-        person: %{"password" => "short", "password_confirmation" => "x"}
-      )
-      |> render_change()
-
-      assert has_element?(view, "#person_password-errors")
-      assert has_element?(view, "#person_password_confirmation-errors")
-
-      refute view
-             |> form("#invitation_form", person: passwords("short"))
-             |> render_submit() =~ "phx-trigger-action"
     end
 
     test "creates the account with the password and takes the person to that application", c do
       {deployment, environment} = serving(c)
       {person, token} = invited(deployment, environment)
 
-      {:ok, view, _html} = live(c.conn, ~p"/people/log-in/#{token}")
+      view = open_page(c.conn, ~p"/people/log-in/#{token}")
 
-      assert has_element?(
+      assert on_page?(
                view,
                ~s(#invitation_form input[name="person[token]"][value="#{token}"])
              )
 
-      form = form(view, "#invitation_form", person: Map.put(passwords(@password), "token", token))
-      assert render_submit(form) =~ "phx-trigger-action"
+      conn =
+        submit(view, "#invitation_form", %{
+          "person[password]" => @password,
+          "person[password_confirmation]" => @password
+        })
 
-      conn = follow_trigger_action(form, c.conn)
       assert redirected_to(conn) == ~p"/"
 
       assert Phoenix.Flash.get(conn.assigns.flash, :info) ==
@@ -113,7 +95,7 @@ defmodule EhosWeb.FirstVisitTest do
           "person" => Map.put(passwords("short"), "token", token)
         })
 
-      assert redirected_to(conn) == ~p"/people/log-in/#{token}"
+      assert conn |> page(422) |> on_page?("#person_password-errors")
       assert Accounts.get_invitation(token)
       refute Repo.get!(Person, person.id).confirmed_at
     end
@@ -127,7 +109,7 @@ defmodule EhosWeb.FirstVisitTest do
           "person" => %{"token" => token, "password" => @password}
         })
 
-      assert redirected_to(conn) == ~p"/people/log-in/#{token}"
+      assert conn |> page(422) |> page_text("#flash-error") =~ "two times"
       assert Repo.get!(Person, person.id).confirmed_at == nil
     end
 
@@ -256,14 +238,16 @@ defmodule EhosWeb.FirstVisitTest do
       {:ok, person, token} = Accounts.invite_person_by_mail(email, nil)
       bind_role(person, "ehos.member")
 
-      {:ok, view, html} = live(c.conn, ~p"/people/log-in/#{token}")
+      %{html: html} = view = open_page(c.conn, ~p"/people/log-in/#{token}")
       assert html =~ "You are invited to #{Ehos.Installation.display_name()}."
-      assert has_element?(view, "#without_password_form")
 
-      conn =
-        post(c.conn, ~p"/people/log-in?_action=joined_without_password", %{
-          "person" => %{"token" => token}
-        })
+      # The page's script sends neither password field with this button (assets/js/submit_once.js).
+      assert on_page?(
+               view,
+               ~s(#without_password[data-leaves-out="person[password] person[password_confirmation]"])
+             )
+
+      conn = submit(view, "#invitation_form", %{}, button: "#without_password")
 
       assert redirected_to(conn) == ~p"/"
       joined = Repo.get!(Person, person.id)

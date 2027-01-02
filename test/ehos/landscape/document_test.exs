@@ -8,6 +8,8 @@ defmodule Ehos.Landscape.DocumentTest do
 
   @fixtures Path.join(Mix.Project.deps_paths()[:ehos_contract_graph], "test/fixtures")
 
+  doctest Document
+
   defp fixture(name), do: @fixtures |> Path.join("domain.#{name}.json") |> File.read!()
   defp decoded(name), do: name |> fixture() |> Jason.decode!()
   defp read(application, %{} = document), do: Document.read(application, Jason.encode!(document))
@@ -300,7 +302,8 @@ defmodule Ehos.Landscape.DocumentTest do
       for schema <- ~w(eh_os_contract.graph.v0 eh_os_contract.graph.v01 eh_os_contract.graph.v1.0
                        eh_os_contract.graph.V2 ehos_contract.graph.V2 eh_os_contract.graph.v10000
                        graph.v1 ehos_contract.graph.v0 ehos_contract.graph.v10000 ehoscontract.graph.v1
-                       eh-os-contract.graph.v1 xehos_contract.graph.v1) do
+                       eh-os-contract.graph.v1 xehos_contract.graph.v1 ehos_contractXgraph.v1
+                       ehos_contract.graphXv1) ++ ["ehos_contract.graph.v1\n"] do
         assert {:error, [reason]} = read("ledger", Map.put(decoded("ledger"), "schema", schema)),
                schema
 
@@ -366,6 +369,19 @@ defmodule Ehos.Landscape.DocumentTest do
       assert {:error, reasons} = read("billing", document)
       assert length(reasons) <= Document.max_reasons()
       assert Enum.all?(reasons, &(String.length(&1) <= Document.max_reason_length()))
+    end
+  end
+
+  # D-91: what `GET /api/v1` says EHOS accepts is what it reads, under each name it lists.
+  test "every version it lists is read, and the next one skipped" do
+    for version <- Document.versions() do
+      [library, "v" <> number] = String.split(version, ".graph/")
+      schema = "#{library}.graph.v#{number}"
+
+      assert {:ok, _kept} = read("ledger", Map.put(decoded("ledger"), "schema", schema))
+
+      next = String.to_integer(number) + 1
+      assert read("ledger", %{"schema" => "#{library}.graph.v#{next}"}) == {:skipped, next}
     end
   end
 

@@ -50,7 +50,7 @@ exchange answers `invalid_client`, `unauthorized_client`, `invalid_request`, `in
 `invalid_target`.
 
 **What is counted.** An exchange is counted once its client has authenticated and may exchange,
-before the request is checked further; past the limit it answers 429 `slow_down` and is not
+before the request is checked further; past the limit it answers 429 `slow_down`, with `Retry-After`, and is not
 recorded. Its subject token is verified first, and decides what it is counted against:
 
 - one that verifies as in the second check, against the person it names: at most 60 a minute for
@@ -100,6 +100,13 @@ as `too_many_invitations` (429). At most three links an hour are mailed from one
 person; past that the role is still bound, no link is made, the last one sent still signs them in,
 and the answer says `"delivery": "held"`. Both are counted on each node of the governance plane. A
 role bound meanwhile by another decision is `already_bound` (409).
+
+One person changes at most 100 roles in 24 hours through one application in one environment. A role
+bound and a role taken away each count as one change; a grant of a role that is bound already does
+not count. Past that, a grant and a revocation are refused as `too_many_role_changes` (429), and
+nobody is registered. The count is one for all nodes. A person who manages role bindings can still
+make the change in the console. When at least 30 roles change through an application in about 2 hours, or
+EHOS refuses a change for the limit, EHOS mails the administrators of the whole platform.
 
 If the grant binds a new role to a person who has not joined, EHOS ends each of their sign-in
 links: one handed over without mail, and one that the log-in page mailed to a person who may open

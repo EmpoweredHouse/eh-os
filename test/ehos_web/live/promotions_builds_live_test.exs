@@ -331,7 +331,7 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
     {:ok, _closed} = Deployments.deploy(admin, c.try, @image, v2, [])
     deploy |> element("#confirm-deploy") |> render_click()
 
-    assert has_element?(deploy, "#deploy-refused", "assistant document in force")
+    assert has_element?(deploy, "#deploy-refused", "current assistant document")
     refute Repo.exists?(from d in Deployment, where: d.build_id == ^build.id)
   end
 
@@ -364,7 +364,7 @@ defmodule EhosWeb.PromotionsBuildsLiveTest do
     {:ok, _opened_again} = Deployments.deploy(admin, c.try, @image, v2, assistant: bytes)
     deploy |> element("#confirm-deploy") |> render_click()
 
-    assert has_element?(deploy, "#deploy-refused", "assistant document in force")
+    assert has_element?(deploy, "#deploy-refused", "current assistant document")
     refute Repo.exists?(from d in Deployment, where: d.build_id == ^build.id)
   end
 

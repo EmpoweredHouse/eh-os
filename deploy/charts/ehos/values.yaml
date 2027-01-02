@@ -9,8 +9,8 @@ image:
   # -- Pull policy. A digest never changes, so the image is pulled once per node.
   pullPolicy: IfNotPresent
 
-# -- Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the
-# project is opened.
+# -- Secrets for pulling the image, as `[{name: …}]`. Empty when the
+# package that holds the image is public.
 imagePullSecrets: []
 
 # What the installation is, shown on the console's Installation page and by `ehosctl status`
@@ -119,6 +119,16 @@ governance:
     # every credential issued before stopped verifying: name a secret here when deploying with
     # them. The README describes a rotation.
     existingSecret: ""
+  secondFactorKey:
+    # -- An existing secret holding the key that encrypts the secrets of second factors in the
+    # governance database (D-257): 32 random bytes in Base64, under `second-factor-key`
+    # (`openssl rand -base64 32`). When empty, the chart creates one and keeps it across upgrades and
+    # reinstalls. If the governance plane runs with a key and that secret holds none, the
+    # chart refuses to render rather than make a new one (docs/INSTALLING.md). Back it up with the
+    # database: a database restored without it refuses every code from an app. Tools that render the
+    # chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate
+    # a new key on every render: name a secret here when deploying with them.
+    existingSecret: ""
   database:
     cloudnativepg:
       # -- Create the governance database as a CloudNativePG `Cluster` and connect through the
@@ -207,6 +217,12 @@ governance:
     # `ehosctl` sets on k3s, and the node's for a client entering through a node with no Traefik pod
     # or for every client behind something that hides them.
     connectionsPerClient: 100
+    # -- Addresses and ranges, such as `203.0.113.7` or `198.51.100.0/24`, whose requests without a
+    # sign-in EHOS does not count, with `tls.secretName` set (D-262). From any other address, EHOS
+    # answers 429 past 600 such requests a minute, or 30 that ask for a mailed link. List a large
+    # office, or a load balancer that hides the addresses of its clients. The limits for a password
+    # stay for a listed address.
+    uncountedAddresses: []
     tls:
       # -- The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the
       # governance plane ends the console's TLS itself (D-117), Traefik passes `governance.host`
@@ -249,11 +265,11 @@ governance:
     # however active (D-113): hours or days, such as `12h` or `30d`, at most `366d`. EHOS enforces it
     # for every application's pages and gives it to every workload as `EHOS_SIGN_IN_ABSOLUTE`, so the
     # application's own session ends with it. Disabling a person, or removing their last role in the
-    # application, still ends it at the next renewal. It counts from the sign-in at EHOS, which a
-    # console in use keeps: a console left signed in signs whoever uses it in to every application
-    # for this long. Raise it only once every application runs `eh_os_contract_auth` 0.4.0 or later,
-    # or any `ehos_contract_auth`. A change restarts every workload. The console's own session and
-    # `ehosctl`'s are unchanged.
+    # application, still ends it at the next renewal. It counts from the sign-in at EHOS. A session
+    # of the console ends 14 days after its sign-in, or at this limit when it is longer (D-257):
+    # until then, a console left signed in signs whoever uses it in to every application. Raise it
+    # only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any
+    # `ehos_contract_auth`. A change restarts every workload. `ehosctl`'s session is unchanged.
     absolute: 12h
     # -- How long a sign-in to an application lasts unused before the person signs in again (D-113),
     # in hours or days, at most `absolute`. Given to every workload as `EHOS_SIGN_IN_IDLE`.
@@ -508,18 +524,22 @@ dataResources:
       instances: 1
       storageSize: 1Gi
       storageClass: ""
-      # Its memory grows with its data: PostgreSQL's 128MB of shared buffers and 64Mi for its
-      # processes, above the 112 MiB it used at its peak on the reference installation. The limit is
-      # kept from before the measurement until its connections' memory is worked out (D-241, #952).
+      # Its memory grows with its data: 64MB of shared buffers, as trial's, and 64Mi for its
+      # processes, above the 112 MiB it used at its peak on the reference installation with 128MB.
+      # The smaller cache lets EHOS's requests, with the security store's, fit the minimum server
+      # (D-241, #2313); a large application's reads then go to the disk sooner. The limit is kept
+      # from before the measurement until its connections' memory is worked out (D-241, #952).
       # The CPU request is above its mean of 14m: each application's database work and
       # CloudNativePG's changes to it wait on this instance, and at 14m a busy node held a
       # workload's schema back past its rollout in the core cluster tier (#952).
       resources:
         requests:
           cpu: 100m
-          memory: 192Mi
+          memory: 128Mi
         limits:
           memory: 512Mi
+      parameters:
+        shared_buffers: 64MB
     # D-108: the instance candidates' databases live on, classified by the installer to serve
     # non-production environments (D-57), so the first promotion is possible (D-105). An
     # installation that needs none removes it.
@@ -837,7 +857,8 @@ environments:
 # -- Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the
 # applications it deploys write to standard output, and VictoriaLogs in the installation keeps it.
 # A line is attributed to its application and environment from the pod that wrote it, never from
-# what the workload says, and a pod that is neither EHOS's nor the operator's is dropped.
+# what the workload says. The ingress controller's and the cluster's own components' lines are kept
+# as the security logs (D-244); a pod of any other namespace is dropped.
 telemetry:
   # -- Collect logs.
   enabled: true
@@ -886,30 +907,30 @@ telemetry:
       # in `/var/lib/ehos` on the node, which `ephemeral-storage` does not count; once it is full,
       # its new lines are dropped, and the operator's log says how many. Each queue gets an even
       # share, halved for the storage's own room, with one share left for each collector's
-      # compaction: one queue for each of the store's two tenants, and, for the destination, one for
-      # each collector's logs and one for the traces.
+      # compaction: one queue for each of the store's three tenants, and, for the destination, one
+      # for each collector's logs, one for the security logs and one for the traces.
       # A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside
       # this bound, until a person removes it. A lower value bounds new lines only: a queue that holds
       # more keeps its lines until they are sent, or until a person removes its directory, which
       # loses them. Turning the store off, or taking the destination away, leaves its queues on
       # each node, unsent and outside this bound, and the queues left get a larger share: once the
       # collector runs without it, remove its files from the queue directory under `/var/lib/ehos`
-      # on each node, `exporter_otlp_http_applications*` and `exporter_otlp_http_platform*` for the
-      # store, `exporter_otlp_http_destination*` for the destination. Each collector has its own
-      # directory there, named as its DaemonSet, whose `queue` directory holds the queues (D-246).
-      # An upgrade from a release with one collector leaves `exporter_otlp_http_platform*` in
-      # `<release>-telemetry-collector/queue`, which no collector sends any more: upgrade while the
-      # store is up, so that it holds only the last minutes' lines, which the new collector reads
-      # again from the files, and remove it. Where the stores' volumes
-      # are on the same disk, as on k3s, leave room there for both stores' `maxSize` and this: a
+      # on each node, `exporter_otlp_http_applications*`, `exporter_otlp_http_platform*` and
+      # `exporter_otlp_http_security*` for the store, `exporter_otlp_http_destination*` for the
+      # destination. Each collector has its own directory there, named as its DaemonSet, whose
+      # `queue` directory holds the queues (D-246). An upgrade from a release with one collector
+      # leaves `exporter_otlp_http_platform*` in `<release>-telemetry-collector/queue`, which no
+      # collector sends any more: upgrade while the store is up, so that it holds only the last
+      # minutes' lines, which the new collector reads again from the files, and remove it. Where the stores' volumes
+      # are on the same disk, as on k3s, leave room there for the three stores' `maxSize` and this: a
       # disk the queues fill turns a store read-only.
       diskSize: 2Gi
   store:
     # -- Keep the logs in VictoriaLogs in the installation, where EHOS reads them: the applications'
-    # lines in one store, set here, and EHOS's own in another, `platform`. With `false`, they go only
-    # to `destination`, which must then be set.
+    # lines in one store, set here, EHOS's own in another, `platform`, and the security lines in a
+    # third, `security`. With `false`, they go only to `destination`, which must then be set.
     enabled: true
-    # -- VictoriaLogs, pinned by digest: v1.53.0. Both stores run it.
+    # -- VictoriaLogs, pinned by digest: v1.53.0. The three stores run it.
     imageName: docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d
     # -- How long logs are kept, at least a day: `7d`, `4w`, `48h`.
     retention: 7d
@@ -960,6 +981,40 @@ telemetry:
       # that store held EHOS's lines too when the reference installation was measured. No CPU limit
       # (D-241). Its data is on its volume; `ephemeral-storage` bounds what else it writes to the
       # node's disk, its own logs.
+      resources:
+        requests:
+          cpu: 3m
+          memory: 64Mi
+          ephemeral-storage: 16Mi
+        limits:
+          memory: 512Mi
+          ephemeral-storage: 128Mi
+    # The security tenant (D-244): the ingress controller's access log, one line for each request
+    # with the client's address, and the lines of the cluster's own components, `kube-system`,
+    # CloudNativePG's and cert-manager's, in a store of their own. A stranger decides how much the
+    # access log writes, so neither EHOS's lines nor the applications' share its limit.
+    security:
+      # -- How long the security lines are kept, at least a day: `7d`, `4w`, `48h`.
+      retention: 7d
+      # -- Once the data of the security store passes this size, a whole number of `Mi`, `Gi` or
+      # `Ti`, its oldest days are dropped, except the last two. Keep it below `storageSize`.
+      maxSize: 2Gi
+      # -- The security store takes no new line while its volume's filesystem has less free than
+      # this, a whole number of `Mi`, `Gi` or `Ti`. On k3s's own storage class that filesystem is the
+      # node's disk. The store always keeps its last two days, so a flood of requests from the
+      # internet stops here rather than fill the disk that EHOS's databases use. On a class that
+      # gives the volume a disk of its own, set it below `storageSize` less `maxSize`, or the store
+      # takes no line: the chart refuses such values for a class other than k3s's own, the
+      # cluster's default included. Rendered without the cluster, it cannot see the default.
+      minFreeDiskSpace: 4Gi
+      # -- The size of the security store's volume, and its storage class; empty uses the cluster's
+      # default. The volume is kept when the release is uninstalled.
+      storageSize: 3Gi
+      storageClass: ""
+      # -- Requests and limits of the security store's container, as the applications' store's,
+      # which held every line when the reference installation was measured. No CPU limit (D-241).
+      # Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's
+      # disk, its own logs.
       resources:
         requests:
           cpu: 3m

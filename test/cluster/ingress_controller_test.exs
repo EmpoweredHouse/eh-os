@@ -33,6 +33,7 @@ defmodule Ehos.Cluster.IngressControllerTest do
             {"app.kubernetes.io/component=openbao", 8200},
             {"app.kubernetes.io/component=telemetry-store", 9428},
             {"app.kubernetes.io/component=telemetry-platform-store", 9428},
+            {"app.kubernetes.io/component=telemetry-security-store", 9428},
             {"app.kubernetes.io/component=telemetry-store-proxy", 8427}
           ] do
         output =

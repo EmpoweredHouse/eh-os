@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-13.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-78](../../adr/0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md), [D-91](../../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-95](../../adr/0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md)
+**Records:** [D-78](../../adr/0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md), [D-91](../../adr/0091-every-component-releases-the-same-way-and-says-which-interfaces-it-produces-and-accepts.md), [D-92](../../adr/0092-the-installation-code-is-a-package-in-ehos-tools-and-ehos-s-release-carries-the-chart-and-modules-it-installs.md), [D-95](../../adr/0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md), [D-268](../../adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)
 
 <!-- /generated -->
 
@@ -28,7 +28,10 @@ by hand
   ([D-78](../../adr/0078-the-ehos-image-is-published-for-amd64-and-arm64-under-one-digest-built-natively-on-each.md));
 - the chart, by its digest;
 - the modules that make a server, with their checksum;
-- whether upgrading to it runs migrations.
+- whether upgrading to it runs migrations;
+- the oldest Kubernetes that a local cluster may run for it, because k3d cannot move a cluster to
+  another Kubernetes
+  ([D-268](../../adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
 
 The image, the chart and the modules are each named by their digest or checksum, and refused if
 what arrives differs.
@@ -51,6 +54,12 @@ Two checks run released things, not a commit's build:
 - The server check installs a release of EHOS on a real server with the released `ehosctl`, pinned
   by its checksum, then upgrades it and refuses a downgrade
   ([D-95](../../adr/0095-the-server-check-installs-a-release-of-ehos-with-the-released-ehosctl-not-a-commit-s-build.md)).
+
+The release job proves the oldest Kubernetes that a release names. If it is the Kubernetes of the
+Cluster job, the Cluster job's run on the commit proves it. If it is older, the release job brings
+up a cluster on it, deploys an application there and makes the isolation policy again; the release
+stops if one fails. A newer one stops the release, since nothing ran on it
+([releases](../../releases.md#the-oldest-kubernetes)).
 
 ## What holds
 

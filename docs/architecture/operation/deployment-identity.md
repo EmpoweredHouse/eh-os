@@ -60,8 +60,8 @@ an account, and a run by an account that is not linked is refused. Links confirm
 stay in force until the first answer through the app removes them.
 
 What runs today: EHOS links an account by sign-in, from the console and through the routes a
-terminal calls ([#2349](https://github.com/EmpoweredHouse/eh-os/issues/2349)). `ehosctl` cannot
-start a link or register the app yet
+terminal calls ([#2349](https://github.com/EmpoweredHouse/eh-os/issues/2349)). `ehosctl`
+starts a link, and registers the app when the installation administrator asks for one
 ([EmpoweredHouse/ehos-tools#1581](https://github.com/EmpoweredHouse/ehos-tools/issues/1581)).
 
 ## What the credential may do

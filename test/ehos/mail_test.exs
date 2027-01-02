@@ -27,7 +27,7 @@ defmodule Ehos.MailTest do
   @moduletag evidence: "D-140"
 
   @not_agreed {:error, :not_agreed,
-               ["no mail agreement is in force for this application in this environment"]}
+               ["no mail agreement, or no active deployment here asks for mail"]}
   @forbidden {:error, :forbidden, ["only an application's workload sends mail through EHOS"]}
   @too_many_messages {:error, :too_many_messages,
                       ["this workload may send 1000 messages a day, and this call would pass it"]}
@@ -135,7 +135,11 @@ defmodule Ehos.MailTest do
 
     assert Mail.send_mail(c.scope, message([%{"person" => c.reader.id}])) == @not_agreed
 
-    assert [%{reason: "not_agreed"}, %{reason: "not_agreed"}] = events(:refused)
+    assert [%{reason: "not_agreed"} = first, %{reason: "not_agreed"}] = events(:refused)
+
+    # The record keeps the whole reason, not only the first of its two causes.
+    {:error, :not_agreed, reasons} = @not_agreed
+    assert first.details["reasons"] == reasons
   end
 
   # D-145, #1000: a workload looping on a message it may not send is refused each time, a row up to

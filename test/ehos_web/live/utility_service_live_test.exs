@@ -124,7 +124,7 @@ defmodule EhosWeb.UtilityServiceLiveTest do
     assert has_element?(view, "#object-tab-access[aria-current='page']")
     assert has_element?(view, "#roles-explained", "no person gets a role of it")
     assert has_element?(view, "#application-kind", "the versions of the utility service")
-    assert has_element?(view, "#roles-in-force", "Versions in force in each environment")
+    assert has_element?(view, "#roles-in-force", "Current version in each environment")
     assert has_element?(view, "#versions-#{version.id}", "0 roles")
   end
 

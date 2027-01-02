@@ -538,7 +538,7 @@ defmodule EhosWeb.BindingsLive do
   # The principal's label, an email or an agent's name, titles every other page.
   defp heading(socket, %{kind: :person} = principal, true = _people_reader?) do
     case People.read_person(socket.assigns.current_scope, principal.id) do
-      {:ok, person} -> person.name || person.email
+      {:ok, person, _list} -> person.name || person.email
       {:error, _forbidden_or_not_found} -> principal.label
     end
   end
@@ -1268,7 +1268,7 @@ defmodule EhosWeb.BindingsLive do
     do: "#{role} is a role of another application than the one that you chose."
 
   def refusal(:not_in_force, role),
-    do: "#{role} is not a role of the version in force there."
+    do: "#{role} is not a role of the current version there."
 
   def refusal(:already_bound, role), do: "They hold #{role} there already."
 

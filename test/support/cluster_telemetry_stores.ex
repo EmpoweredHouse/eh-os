@@ -126,7 +126,8 @@ defmodule Ehos.ClusterTelemetryStores do
   def state do
     selector =
       "app.kubernetes.io/component in " <>
-        "(telemetry-store,telemetry-platform-store,telemetry-collector,telemetry-platform-collector)"
+        "(telemetry-store,telemetry-platform-store,telemetry-security-store," <>
+        "telemetry-collector,telemetry-platform-collector)"
 
     {pods, _status} = kubectl(["-n", namespace(), "get", "pods", "-l", selector, "-o", "wide"])
 

@@ -21,6 +21,8 @@ defmodule EhosWeb.Plugs.LoopbackCORS do
       credentials: false,
       methods: ["GET", "POST"],
       headers: ["*"],
+      # A browser hides it from the page otherwise, and a 429 says there how long to wait.
+      expose: ["Retry-After"],
       max_age: 600
     )
   end

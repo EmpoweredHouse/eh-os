@@ -21,7 +21,7 @@ defmodule Ehos.Mcp do
 
   use Boundary,
     top_level?: true,
-    deps: [Ehos],
+    deps: [Ehos, Ehos.Clock],
     exports: [Settings, Governance, Applications]
 
   use Supervisor

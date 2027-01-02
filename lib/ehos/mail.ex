@@ -328,9 +328,9 @@ defmodule Ehos.Mail do
       {:ok, reach} ->
         {:ok, reach}
 
+      # The audit record keeps 64 characters of a reason (`Audit.given/1`), so this one fits whole.
       :none ->
-        {:error, :not_agreed,
-         ["no mail agreement is in force for this application in this environment"]}
+        {:error, :not_agreed, ["no mail agreement, or no active deployment here asks for mail"]}
     end
   end
 

@@ -85,6 +85,10 @@ config :ehos, Ehos.Installation.Cluster, impl: Ehos.Installation.ClusterMock
 # stub it with Ehos.Cluster.ClientImpl.
 config :ehos, Ehos.Cluster.Client, impl: Ehos.Cluster.ClientMock
 
+# D-257: the key that encrypts the secrets of second factors, the same in every test.
+config :ehos, Ehos.Accounts.SecondFactor.Vault,
+  key: "vJp8gHIXlEoZ+ln3lyUcaZaMOJsqgWil8t6jSEDXXWI="
+
 # attesto requires an https issuer (RFC 8414 §2), as a release has; tests never reach it.
 config :ehos, Ehos.Credentials, issuer: "https://ehos.test"
 
@@ -141,14 +145,15 @@ config :ehos, Ehos.Environments.ShownStatus, impl: Ehos.Environments.ShownStatus
 # (Ehos.Installation.Domain.Checker.pass/0) and the mapped domains themselves
 # (Ehos.Domains.Checker.pass/0), prune ended sign-in sessions themselves
 # (Ehos.SignIn.prune_ended_sessions/0), ask the database for the trusted repositories, whose rows
-# are each test's own, start their own licensing process (Ehos.Licensing.Node), and flush the
-# counters themselves.
+# are each test's own, start their own licensing process (Ehos.Licensing.Node), flush the
+# counters themselves, and make the passes of the alerts (Ehos.Alerts.Watch.pass/2).
 config :ehos, Ehos.Application,
   starts: [
     poller: false,
     environment_expirer: false,
     build_expirer: false,
     role_binding_expirer: false,
+    changes_outside: false,
     domain_checker: false,
     mapping_checker: false,
     data_sessions: false,
@@ -156,7 +161,8 @@ config :ehos, Ehos.Application,
     trusted: false,
     licensing: false,
     refusals_flush: false,
-    unrecorded_flush: false
+    unrecorded_flush: false,
+    alerts: false
   ]
 
 # Print only warnings and errors during test
@@ -186,5 +192,6 @@ config :ehos, Ehos.Telemetry.Store, impl: Ehos.Telemetry.StoreMock
 config :ehos, Ehos.Telemetry.Settings, impl: Ehos.Telemetry.SettingsMock
 
 # D-117: how long the console's TLS listener waits for a handshake, short enough for a test to see
-# it end, and how many connections one client may hold, few enough for a test to reach.
-config :ehos, EhosWeb.TLSTransport, handshake_timeout: 2_000, connections_per_client: 3
+# it end and long enough for one on a busy machine (#2788), and how many connections one client may
+# hold, few enough for a test to reach.
+config :ehos, EhosWeb.TLSTransport, handshake_timeout: 5_000, connections_per_client: 3

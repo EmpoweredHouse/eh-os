@@ -44,7 +44,7 @@ wrote the plan briefs it and checks its result.
 
 **Current:** phases 1 to 5 are done. An installation checks and installs a license offline, registers with the license server by a code a person enters there, and sends its report, whose answer brings its licenses and revocations. The License page, the API and `ehosctl license` do each of these. D-254 (#2723) superseded D-236: five keys, each marked online or not; the license server signs CE licenses and EE licenses that report, and a closed-network key, offline, signs licenses that allow no report. D-255 (#2735) keeps the two online keys in Cloud KMS, which never gives a key out. EHOS 0.46.0 (#2738) trusts the five keys and revokes D-236's four. On 21 December 2026 EmpoweredHouse's installation on 0.46.0 registered with `get-license.empowered.house` and got a CE license and then an EE license, both signed through Cloud KMS (#2616). In `ehos_license`, the plans "Enterprise licenses signed online" and "The online keys in Google Cloud KMS" are shipped.
 
-**Next:** phase 6's run on Kestrow (#2665). The EE license has no features until EHOS names one: the plan `enterprise-features-off` holds that work. Phase 0's files are merged while eh-os is private, and the lawyer has them. eh-os stays private until #2622 is closed: the text agrees with the lawyer's answer, and the CLA check runs.
+**Next:** phase 6's run on Kestrow (#2665). The EE license has no features until EHOS names one: the plan `enterprise-features-off` holds that work. Phase 0's files are merged while eh-os is private, and the lawyer has them. eh-os opens once the text agrees with the lawyer's answer (#2622). The CLA check starts after the opening, since CLA Assistant ignores a private repository ([contributor-agreement.md](../contributor-agreement.md), #2620).
 
 Phase 0 runs at any time and blocks nothing. Phases 1, 2 and 3 touch different files and run
 beside each other. Phase 4 needs phase 1's record accepted and phase 3's examples. Phase 5 needs
@@ -174,12 +174,13 @@ contributor signed the CLA. The lawyer reads how the FAQ explains the license be
 published; the material is in [#2578](https://github.com/EmpoweredHouse/eh-os/issues/2578).
 
 Done when: the lawyer's answers are a comment on #2578, `LICENSE` and the README's links are on
-`main`, and a pull request from a contributor with no CLA gets a failing check. Stop after: yes.
+`main`, and a pull request from a contributor with no CLA has a `pending` status `license/cla`. Stop after: yes.
 
 - `LICENSE` (new), `docs/licensing.md` (new), `README.md` (modified).
 - The CLA's text and its check, as #2578 says.
 - [ ] `mix ehos.docs.check`
-- [ ] a pull request from an account with no CLA shows the failing check
+- [ ] a pull request from an account with no CLA shows `license/cla` as `pending`, and as `success` after
+  the account signs
 
 ## Phase 1: the license server's key is a secret
 

@@ -100,6 +100,19 @@ defmodule EhosWeb.InstallationLiveTest do
            )
   end
 
+  @tag evidence: "D-270"
+  test "links the list of EHOS's releases for a person who is no administrator", %{conn: conn} do
+    mock_list(%{})
+
+    {:ok, view, _html} = live(conn, ~p"/installation")
+
+    assert has_element?(
+             view,
+             ~s(#installation-releases-link[href="https://github.com/EmpoweredHouse/eh-os/releases"]),
+             "list of EHOS releases"
+           )
+  end
+
   test "renders without waiting for the cluster, which it reads once connected", %{conn: conn} do
     document = conn |> get(~p"/installation") |> html_response(200) |> LazyHTML.from_document()
 

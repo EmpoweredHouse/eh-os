@@ -30,13 +30,38 @@ A server made before runs k3s's, which `ehosctl` 0.19.0 refuses until it can swi
 its databases only on the server's disk, and sends no mail until it is given an SMTP server (step 3);
 see [What it does not do yet](#what-it-does-not-do-yet).
 
+## If you are an AI agent
+
+A person asked you to install EHOS with this guide. In this section, "you" are the agent.
+These rules win over the rest of this guide and over each page that it links.
+
+- **Read before you run anything.** This guide is long, and one read can cut it. Download it to a
+  temporary file, and read it in parts, from the start to the end of step 7.
+- **Follow steps 0 to 5.** Do steps 6 and 7 only if the person already has an application built for
+  EHOS. Skip each optional section unless the person chooses it. The recovery kit is not optional
+  ([The recovery kit](#the-recovery-kit)).
+- **Ask first** which cloud, region and address to use. Settle the address before you make the
+  server: a domain of the company changes that command
+  ([Install with public certificates](#install-with-public-certificates)).
+- **Say what it costs each month.** If this guide says "about", say that it is an estimate. Say what this guide warns
+  about that cloud and about the data. Make the server only after a clear yes.
+- **Ask before you change or delete** anything on the computer or in the cloud account, and before
+  you send anything off the computer.
+- **Keep secrets out of the chat.** Never ask for, print or read a password, a token or a key, also
+  not in a configuration file. If a command needs or prints a secret or a sign-in link, give the
+  command to the person, who runs it in their own terminal. `ehosctl server up` and
+  `ehosctl server tunnel` need the state passphrase: give them in the form that
+  [What you need](#what-you-need) shows. Ask what they printed, without the secrets.
+- **Do not guess a command.** Read `ehosctl <command> --help`. If a command fails, read what it
+  prints under `What to do:`. After two failed attempts, stop and show the error.
+
 ## What you need
 
 | What | Why | How |
 | --- | --- | --- |
-| `ehosctl` 0.19.0 or later, and 0.41.0 or later for EHOS 0.29.0 and later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
+| `ehosctl` 0.77.0 or later | Every step is an `ehosctl` command | `mise use -g github:EmpoweredHouse/ehos-tools` ([its README](https://github.com/EmpoweredHouse/ehos-tools/tree/main/packages/ehosctl#installing)) |
 | mise, and the tools `ehosctl` runs | OpenTofu, Helm and kubectl, at the versions EHOS is tested with | [mise](https://mise.jdx.dev/installing-mise.html); `ehosctl doctor` says which tool is missing and the `mise install` that adds it |
-| A GitHub token that reads eh-os | EHOS's releases, which `ehosctl` reads what to install from, are private | `GITHUB_TOKEN`: a fine-grained token with read-only *Contents* on eh-os |
+| A GitHub token | EHOS's releases are public, but GitHub limits the requests without a token from one address, so `ehosctl doctor` recommends a token | `GITHUB_TOKEN`: a fine-grained token with read-only access to public repositories |
 | **On Oracle:** an account | The server | The company that owns the installation signs up at cloud.oracle.com ([Who owns the installation](#who-owns-the-installation)); an Always Free account is enough for a trial, a Pay As You Go one is not reclaimed when idle (#252) |
 | **On Oracle:** an API key | `ehosctl server` acts as you | In Oracle's console: your profile, *API keys*, *Add API key*; paste the configuration it shows into `~/.oci/config` and leave the key file where it says |
 | **On AWS:** an account and a profile | The server, about 60 USD a month while it runs | A profile in `~/.aws`, SSO included (`aws configure sso`); its name is given as `--aws-profile` or `AWS_PROFILE` |
@@ -44,20 +69,22 @@ see [What it does not do yet](#what-it-does-not-do-yet).
 | **On OVHcloud:** a Public Cloud project and an OpenStack user | The server, about 26 EUR a month while it runs, and a few for its router and address | In the Control Panel: *Public Cloud*, the project, *Users & Roles*, a user with the *Compute Operator*, *Network Operator* and *Network Security Operator* roles, *Download OpenStack's clouds.yaml file*; save its entry in `~/.config/openstack/clouds.yaml` (or an absolute `OS_CLIENT_CONFIG_FILE`) with the password added, named `ovh` or given as `--os-cloud` |
 | An SSH key | Logging in to the server and the tunnel to its Kubernetes API | `ssh-keygen -t ed25519 -f ~/.ssh/ehos_oci` |
 | A state passphrase | Encrypts what OpenTofu records about the server; without it the installation cannot be changed or removed with these commands | At least 16 characters, kept with your passwords, given as `EHOS_STATE_PASSPHRASE` |
-| A GitHub token with `read:packages` | EHOS's image and chart, and the application's image, are private packages on `ghcr.io` | A classic token, `read:packages` only, 90 days, from a machine account that sees only the packages the installation pulls ([below](#a-token-for-the-cluster)), given as `GHCR_TOKEN` |
+| A GitHub token with `read:packages`, only if an application has a private image | The packages of EHOS are public. The image of an application is usually a private package on `ghcr.io`, and the cluster pulls it with this token | A classic token, `read:packages` only, 90 days, from a machine account that sees only the packages the installation pulls ([below](#a-token-for-the-cluster)), given as `GHCR_TOKEN` |
 
 On macOS the secrets can live in the keychain and reach a command without being typed or shown:
 
 ```bash
-# asks for the passphrase, then for the token
+# asks for the passphrase, then for the token of the cluster, if you need one
 security add-generic-password -s ehos-state-trial -a "$USER" -w
 security add-generic-password -s ehos-ghcr-token -a "$USER" -w
 ```
 
 and later `EHOS_STATE_PASSPHRASE="$(security find-generic-password -s ehos-state-trial -w)"` and
-`GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`. Elsewhere, `read -rs
-GHCR_TOKEN` asks for it without showing it or keeping it in the shell's history, and
-`GHCR_TOKEN="$GHCR_TOKEN" ehosctl install` passes it to the one command.
+`GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)"`.
+
+Elsewhere, a command can ask for the secret. The guide of `ehosctl server` has
+[the command for the passphrase](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server.md#give-the-state-passphrase).
+[Install EHOS](#3--install-ehos) has the command for the token.
 
 ### Who owns the installation
 
@@ -66,7 +93,7 @@ server, so the company owns the cloud account too. Set up the account this way b
 server:
 
 1. The company makes the cloud account or the project, and pays for it. At least two people of the
-   company have the owner role of the provider, each with a second factor. Then the company does
+   company have the owner role of the provider, each with two-factor authentication (2FA). Then the company does
    not lose the installation if it loses one person or one password.
 2. Only people of the company have a role that changes the roles in the account. The company that
    builds the installation never gets such a role: with it, the builder can lock the owner out.
@@ -110,21 +137,74 @@ the old one yet (#249).
 
 #### The recovery kit
 
-The recovery kit is what the company needs to change the server when no installation
-administrator is left. The company keeps it in a password manager of its own, apart from the
-password manager that the installation administrators share:
+With the recovery kit, the company can change the server when no installation administrator is left.
+It can also open its backups after the server is lost. The company keeps it in a
+password manager of its own, apart from the password manager that the installation administrators
+share:
 
-- the state passphrase;
-- a copy of `~/.ehos/<installation>/`, made again after each `ehosctl server up` that changed the
-  server, and after each `ehosctl server allow` or `ehosctl server admin remove` that changed the
-  SSH entries. It is a file that the owner of the state writes with
-  `ehosctl server export --installation <installation> --passphrase`, right after each such
-  command. Keep the passphrase of the file beside it;
-- the backup of the key of OpenBao
-  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
-- the sign-in of the machine account that the cluster pulls images with, and its current token
+- the file that `ehosctl server recovery-kit` writes, with the passphrase of the file beside it;
+- if the cluster pulls private images, the sign-in of the machine account and its current token
   ([A token for the cluster](#a-token-for-the-cluster)). The token expires after 90 days, and only
   the machine account can make the next one.
+
+The file is encrypted with its passphrase. It holds:
+
+- a copy of `~/.ehos/<installation>/`, with the state of the server, but not its recovery kits;
+- the state passphrase;
+- the key of OpenBao ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao));
+- the 2FA key
+  ([Back up the 2FA key](#back-up-the-2fa-key)).
+
+The file does not hold the sign-in and the token of the machine account. It does not hold a snapshot
+of OpenBao or a copy of a database either.
+
+The command needs `ehosctl` 0.79.0 or later, and EHOS 0.48.0 or later on the server. For an earlier
+EHOS, first do
+[Back up the key of OpenBao before EHOS 0.48.0](#back-up-the-key-of-openbao-before-ehos-0480).
+
+The installation administrator who owns the state writes the file, after the first `ehosctl install`:
+
+1. Set the state passphrase in `EHOS_STATE_PASSPHRASE`, as for `ehosctl server up`. The command
+   writes the file in `~/.ehos/<installation>/recovery-kits/`, a folder that only you can open.
+   An `ehosctl` before 0.79.0 writes it in the current directory, which can be a Git repository:
+   update `ehosctl` first. A commit can publish the file, and the history keeps it. Open the
+   tunnel, and write the file:
+
+   ```bash
+   ehosctl server tunnel --installation <installation>
+   ehosctl server recovery-kit --installation <installation>
+   ```
+
+   age asks for the passphrase of the file. If you give none, age makes one and prints it. The
+   command writes `ehos-<installation>-recovery-kit-<date>.age`. It prints the path of the file and
+   which keys the file holds. It writes no unencrypted key to the disk. For a second file on one
+   day, give another path with `--output`, outside a Git repository.
+2. Give the file to the company. Tell the company the passphrase over another channel.
+3. The company opens the file once, to test the passphrase: `age -d <file> > /dev/null`.
+4. Remove the file from your computer. The state passphrase in the file opens the copies of
+   the database that `ehosctl server backup` keeps on your computer.
+
+Write a new file:
+
+- after each `ehosctl server up`, `ehosctl server allow` and `ehosctl server admin remove`, which can
+  change the state of the server. Each of them says so when it succeeds;
+- after the key of OpenBao or the 2FA key changes.
+
+Keep the old file and its passphrase as long as older snapshots of OpenBao or older copies of the
+database. The old file can hold the only copy of a key or of a state passphrase that they
+need. Keep a copy of a key that a person made by hand as long, for the same reason.
+
+`ehosctl server status`, `ehosctl install` and `ehosctl upgrade` warn when the cluster uses other
+keys than the last file holds. They also warn when the cluster has no record of a file. `status`
+gives the date of the last file.
+
+> **No warning does not mean that the recovery kit is current.** `ehosctl` compares only the keys. It
+> does not see that the state of the server changed after the last file.
+
+If the keys differ and nobody changed a key on purpose, do not restart OpenBao or EHOS. The recovery
+kit can hold the only copy of the right key.
+[Writing the recovery kit of an installation](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-recovery-kit.md#what-do-i-do-when-the-keys-differ)
+says what to do then.
 
 The recovery kit holds no SSH key and no kubeconfig. The company makes an SSH key when it needs
 one. `ehosctl server tunnel` gives each installation administrator a certificate of their own.
@@ -132,7 +212,8 @@ After the company gets in with a key of its own, it keeps that key apart from th
 the key logs in to the server with `sudo`.
 
 **A copy of the disk reads every secret.** The recovery kit with a snapshot of OpenBao reads every
-secret too. Keep the recovery kit apart from the snapshots of OpenBao. Without a role in the cloud
+secret too. Keep the recovery kit apart from the snapshots of OpenBao and from
+[the copies of EHOS's database](#copy-the-database-of-ehos). Without a role in the cloud
 account or a key on the server, the recovery kit changes nothing on the server.
 
 [Get in when no installation administrator is left](#get-in-when-no-installation-administrator-is-left)
@@ -140,8 +221,12 @@ says how the company uses the recovery kit.
 
 ### A token for the cluster
 
-`ehosctl install` and `upgrade` put `GHCR_TOKEN` into the cluster. The cluster then pulls the image
-of EHOS and the images of the applications with it. Anyone who may read Secrets in an environment
+The cluster needs a token only for private packages. The packages of EHOS are public. The image of
+an application is usually private.
+
+If you set `GHCR_TOKEN`, `ehosctl install` and `upgrade` put it into the cluster. The cluster then
+pulls each image with it. If you do not set it, they keep the token that the cluster holds, or
+install without one. An `ehosctl` before 0.76.0 always needs `GHCR_TOKEN`. Anyone who may read Secrets in an environment
 can read the token. A classic token with `read:packages` reads every package that its account sees,
 not only those of EHOS.
 
@@ -149,7 +234,7 @@ Use a token of a machine account, not the token of a person:
 
 1. Make a GitHub account for the installation, such as `ehos-trial-pull`.
 2. Give it read access to each package that the installation pulls, and to nothing else. These
-   are the image and the chart of EHOS, and the image of each application. GitHub's
+   are the private images of the applications. GitHub's
    [access control for packages](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)
    says how.
 3. Sign in as the machine account and make a classic token with `read:packages` only, for 90 days.
@@ -162,6 +247,23 @@ The token then reads only those packages. It stays valid when a person leaves. W
 the company makes a new one with the sign-in, or lets an installation administrator use the
 sign-in for it. An installation administrator then runs `ehosctl install` with the new token
 ([Looking after it](#looking-after-it)).
+
+#### Remove a token that the cluster does not need
+
+Make sure first that no application of the installation has a private image. Without the token, the
+cluster cannot pull a private image again, and a pod that moves or restarts can then stop.
+
+1. Open the tunnel with `ehosctl server tunnel`.
+2. Delete the token from the cluster:
+
+   ```bash
+   kubectl -n ehos-system delete secret ehos-pull-credential --ignore-not-found
+   kubectl -n ehos-data delete secret ehos-pull-credential --ignore-not-found
+   ```
+
+3. Run `ehosctl install --version <the version that runs>` without `GHCR_TOKEN`. EHOS then deletes
+   the copy of the token in each environment.
+4. Revoke the token on GitHub. Remove it from the shared password manager and from the recovery kit.
 
 ### A project on GCP
 
@@ -286,12 +388,48 @@ without `--replace`. A resize the provider refuses after stopping the server, su
 zone does not offer, can leave it stopped: start it in the provider's console, or run `up` again
 with the size it had.
 
+**The smallest server** has 2 CPUs and 4952 MiB of memory
+([D-241](adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).
+The memory is what the server reports, which is less than the size the provider sells: a server
+sold as 5 GB is too small. Every size that `up` takes by default is above this minimum. The number
+comes from a measurement of EHOS with one small application, in production and in one ephemeral
+environment, with 30% added. At this size, little memory is left for more pods. Add memory in these
+cases:
+
+- For each ephemeral environment that you keep above one, add 220 MiB.
+- If your application requests more than 240 MiB in an environment, add the difference for each
+  environment.
+- For each application above one, add the memory that it requests in each environment.
+
+A server made with the modules of EHOS 0.47.0 or later reserves 1 GiB of its memory for k3s
+and the system. The minimum includes the reserve. The scheduler does not give this memory to pods.
+The reserve does not limit k3s, which can use more. If your server runs without
+the reserve and the eviction threshold below, see
+[Reserve memory for k3s on a server that runs](#reserve-memory-for-k3s-on-a-server-that-runs).
+
+**If memory runs low, k3s evicts pods.** This applies to a server made with the modules of this EHOS
+release or later, and to one with the settings
+[added by hand](#reserve-memory-for-k3s-on-a-server-that-runs). k3s evicts in two cases: less than 100 MiB is available on the
+server, or all pods together use more than the server gives to pods (`ALLOCATABLE`).
+
+- k3s first evicts a pod that uses more memory than it requests. The pod has 1 second to stop,
+  so its open connections break. `kubectl describe pod` shows its reason as `Evicted`.
+- For at least 5 minutes after that, the server starts a new pod only if the pod requests memory or CPU.
+  EHOS's own pods do, and an application takes the default of its environment. `kubectl describe nodes`
+  shows `MemoryPressure` as `True` for that time.
+- While `MemoryPressure` is `True`, k3s cannot make or remove a volume, because its own pod for that has
+  no request. Wait until it is `False` before you install or upgrade EHOS.
+- An application that fills the memory again after it starts is evicted again. This repeats until you
+  correct the application, or set the memory that it needs as `needs.compute.memory` in its `ehos.yaml`.
+  k3s keeps at most about 200 pods that have ended, and removes the evicted ones first.
+- If the use of memory grows fast, the kernel can stop a process in a pod before k3s acts.
+
 **A second installation in the same account** takes another `--installation`: its server, network, key
 pair and files are its own, and its tunnel takes the first port from 16443 that no other
 installation's open tunnel holds. Oracle's Always Free tier covers 2 OCPUs and 12 GB across the
-whole tenancy, which is one installation: EHOS's own pods request about one CPU, so on a server
-with 1 OCPU an application's grants Job and rollouts can wait for good, and `ehosctl install`
-warns of it (#892,
+whole tenancy, which is one installation, since each needs 2 CPUs: EHOS's own pods request about
+one CPU, so on a server with 1 OCPU an application's grants Job and rollouts can wait for good, and
+`ehosctl install` warns of it (#892,
 [D-138](adr/0138-an-installation-needs-two-cpus-to-allocate-so-oracle-s-free-tier-holds-one-and-an-install-on-less-warns-rather-than-refuses.md)).
 A second installation is billed beyond the free tier on a Pay As You Go account. Two
 installations in one account have not been run yet (#253).
@@ -310,10 +448,10 @@ when the server restarts, your address changes or the workstation sleeps: run it
 with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes`.
 
 - If `up` was given `--ssh-key`, give the same key to every later `ehosctl server` command but
-  `invite`, and to `install` or `upgrade` with `--switch-traefik`. Without it, each tries `~/.ssh/ehos_oci`: SSH answers
-  `Permission denied (publickey)`. A later `up` without it asks for that key on the server: on GCP
-  it puts that key in place of yours, and elsewhere it plans to make the server again, which `up`
-  refuses without `--replace` (ehos-tools#656).
+  `invite` and `recovery-kit`, and to `install` or `upgrade` with `--switch-traefik`. Without it,
+  each tries `~/.ssh/ehos_oci`: SSH answers `Permission denied (publickey)`. A later `up` without it
+  asks for that key on the server: on GCP it puts that key in place of yours, and elsewhere it plans
+  to make the server again, which `up` refuses without `--replace` (ehos-tools#656).
 - If no `kubectl` is on your path, use the one `ehosctl` runs: `mise x kubectl@<version> --
   kubectl …`, with the version `ehosctl doctor` names. The same applies to every `kubectl` line in
   this guide.
@@ -328,12 +466,31 @@ with `KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes
 
 ```bash
 # the newest release
-GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install
+ehosctl install
 # another
-GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install --version 0.6.0
+ehosctl install --version 0.50.0
 ```
 
-About three minutes. It reads the release's `release.json`, which names its image and its chart,
+If an application has a private image, give the token of the cluster in the same command
+([A token for the cluster](#a-token-for-the-cluster)). You can also give it later, with another
+`ehosctl install`:
+
+```bash
+GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" ehosctl install
+```
+
+If the token is not in the keychain, use this command. If you gave options to `ehosctl install`, such
+as `--version`, add them here too. Paste the command. If `GitHub token:` does not show, press Enter.
+When it shows, paste the token, then press Enter. The terminal does not show the token, and the
+shell does not keep it in its history:
+
+```bash
+(unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] && GHCR_TOKEN="$v" ehosctl install)
+```
+
+If the token is empty, `ehosctl install` does not start: run the command again.
+
+The install takes about three minutes. It reads the release's `release.json`, which names its image and its chart,
 each by digest, so no digest is copied by hand. It installs CloudNativePG, cert-manager and
 trust-manager, the installation's own certificate authority, and EHOS from that release. The console
 then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with dashes.
@@ -341,6 +498,8 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
 - Give `~/.ehos/trial/ca.crt` to everyone who signs in from a terminal, with its fingerprint
   (`openssl x509 -noout -fingerprint -sha256 -in ~/.ehos/trial/ca.crt`) sent over another channel,
   so they can check they have the right one.
+- Write the recovery kit of the company ([The recovery kit](#the-recovery-kit)). Until then, the
+  keys of the installation are on the server alone.
 - Its certificate comes from the installation's CA, in `~/.ehos/trial/ca.crt`: trust it in one
   browser that keeps certificates of its own, such as Firefox, rather than in the whole system,
   since whoever holds the CA's key could pass for any name under the installation's host to
@@ -363,9 +522,10 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
   few times a month takes longer ones, such as `--sign-in-absolute 30d --sign-in-idle 14d`.
   - Disabling a person, or removing their last role in an application, still ends their sign-in to
     it at its next renewal, within ten minutes.
-  - The absolute limit counts from the sign-in at EHOS, and the console keeps a person signed in
-    while they use it: a console left signed in on a shared computer signs whoever uses it in to
-    every application, without the password, for as long as the absolute limit.
+  - The absolute limit counts from the sign-in at EHOS. A session of the console ends 14 days
+    after its sign-in, or at the absolute limit when that is longer, and its open pages close then.
+    Until then, a console left signed in on a shared computer signs whoever uses it in to every
+    application, without the password.
   - Raise them only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any
     `ehos_contract_auth`. Both ask EHOS for no sign-in older than their own limit. An earlier
     version, past twelve hours, sends the person between itself and EHOS without end.
@@ -412,15 +572,15 @@ then answers at `https://ehos.<a-b-c-d>.sslip.io`, your server's address with da
     address, since a relay such as Google's publishes none of its own; the chart's
     `governance.egress.smtp.cidrs` narrows it to the server's addresses where they are known, and
     must name them for a server on a private address, which is not reached otherwise. Over HTTPS,
-    EHOS reaches only GitHub's token host outside the cluster, through a proxy of its own
+    EHOS reaches only named hosts outside the cluster, through a proxy of its own: GitHub's token
+    host, by default the hosts of the known AI assistants and the license server
     ([D-125](adr/0125-the-governance-plane-connects-only-to-what-it-names-and-reaches-the-internet-through-a-proxy-that-admits-only-the-hosts-it-needs.md)),
     and `github.com` and `api.github.com` when the installation has a GitHub App (below).
 - `--github-app` registers a GitHub App for the installation, so that each developer links their
   own GitHub account by signing in with GitHub
   ([D-222](adr/0222-a-person-links-their-github-account-by-signing-in-with-github-through-a-github-app-the-installation-registers-and-no-one-confirms-it.md)).
   A run of GitHub Actions deploys for a person only through a linked account
-  ([Deploy an application](#6--deploy-an-application)). It comes with an `ehosctl` release after
-  EHOS's first release with the GitHub accounts page.
+  ([Deploy an application](#6--deploy-an-application)). It needs EHOS 0.41.0 or later.
   - `ehosctl` opens GitHub in the browser, and you confirm the app there. GitHub makes the app
     under your account, or under the organization that `--github-app-owner` names.
   - With `--github-app-owner` (`ehosctl` 0.72.0 and later), EHOS 0.42.0 and later allow the images
@@ -494,8 +654,7 @@ a host of your company's own, such as `ehos.client.example`, and seven DNS recor
    accounts, and stops. It prints the seven records with their values.
 
    ```bash
-   GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" \
-     ehosctl install --host ehos.client.example --public-certificates
+   ehosctl install --host ehos.client.example --public-certificates
    ```
 
 3. Make the seven records at your DNS provider, as the next section says.
@@ -635,12 +794,18 @@ The move has these consequences:
   credential that it issues.
 - Each application rolls out one time, with the new address of EHOS. Its code does not change.
 - Links to the old host stop. Each address of an application moves under the new host.
+- Each passkey stops working. A browser uses a passkey only at the host that it was made for.
+  After the move, each person adds a new passkey on the tab 2FA of their account, and
+  removes the old one.
 - EHOS removes the CA of the installation and its key.
 
 Before you start:
 
 - Remove each domain that is mapped to an application. `install` refuses the move while one is
   mapped.
+- Tell each person who has passkeys and no authenticator app to add an authenticator app, or to
+  keep their recovery codes. Without one of them, that person cannot sign in after the
+  move. A person who manages people can then reset the 2FA of that person.
 - Remove ephemeral environments that you do not need. Let's Encrypt issues at most 50
   certificates in a week for one registered domain, and each address needs one. `install` refuses
   the move above that limit. Your company's other certificates under that domain count too.
@@ -652,8 +817,7 @@ Before you start:
    prints the seven records, and stops. EHOS continues to answer at the old host.
 
    ```bash
-   GHCR_TOKEN="$(security find-generic-password -s ehos-ghcr-token -w)" \
-     ehosctl install --host ehos.client.example --public-certificates
+   ehosctl install --host ehos.client.example --public-certificates
    ```
 
 2. Make the seven records, as [the section above](#make-the-dns-records-for-public-certificates)
@@ -799,6 +963,45 @@ The limits hold between reloads of the ingress controller's configuration. The i
 reloads when a route or its pods change, for example when an application deploys. After a reload
 it counts again from zero, while the connections that were open stay open (#2533).
 
+### How many requests an address can send without a sign-in
+
+EHOS counts the requests of each client address that come without a sign-in. Past a limit, it
+answers 429, "too many requests", with the time to wait:
+
+| What the address sends | Requests in a minute |
+| --- | --- |
+| Pages of the console, from a browser that is not signed in | 600 |
+| Forms that ask EHOS to mail a link | 30 |
+| Requests for the keys that applications verify credentials with | 600 |
+| Requests for the schemas | 600 |
+| Credentials that EHOS refuses | 600 |
+
+EHOS does not count a person who signed in, or a credential that it accepts. A person who signs in
+opens about 10 pages first. So about 60 people behind one address can sign in with a password
+during the same minute, and about 30 can ask for a mailed link.
+
+If more people sign in at the same time from one address, list that address in the values of the
+chart. Also list each address that you gave to `--ingress-uncapped`:
+
+```yaml
+governance:
+  ingress:
+    uncountedAddresses:
+      - 203.0.113.7
+      - 198.51.100.0/24
+```
+
+`ehosctl upgrade` does not keep this value yet
+([#2968](https://github.com/EmpoweredHouse/eh-os/issues/2968)). Upgrade such an installation with
+`helm upgrade` and your own values, and keep the value in them.
+
+If a load balancer in front of the server hides the addresses of its clients, all of them share one
+count. Without its address on the list, anyone who sends 10 requests in a second keeps new people
+from signing in. The limits for wrong passwords stay for an address on the list.
+
+If TLS ends at a proxy in front of EHOS (`governance.ingress.tls.secretName` is empty), EHOS does
+not know the clients' addresses and counts none. Set limits at that proxy.
+
 ### How long an upload to the server can take
 
 `ehosctl deploy` can send up to 32 MiB of graph documents. It waits as long as the upload takes at
@@ -940,16 +1143,19 @@ does too.
   whoever deployed the candidate nor whoever asked for the promotion may then approve it. Invite
   the process owner (step 4) and bind them.
 
-The application's first promotion puts its roles and capabilities in force in production, as does
+The application's first promotion makes its roles and capabilities the current ones in production, as does
 any later one that changes them. Approving such a promotion also needs `ehos.application.register`
 there ([D-119](adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md)). So bind the process owner `ehos.registrar` as well, the role that holds
 that alone, on the application in production. Until then, **For you** on **Home** does not list the
 promotion as waiting for them, nor are they mailed about it; the application's own promotions page still shows it, and its
 review says what is missing.
 
-**Hosts outside the installation.** An application reaches nothing outside the installation but
-the hosts its `ehos.yaml` names in `needs.egress` ([`ehos.yaml`](ehos-yaml.md#the-fields-of-ehosyamlv5)),
-each through a proxy of its own. A deployment that adds, removes or changes one needs
+**Hosts outside the installation.** An application is meant to reach only the
+hosts its `ehos.yaml` names in `needs.egress` ([`ehos.yaml`](ehos-yaml.md#the-fields-of-ehosyamlv5)),
+each through a proxy of its own, and a database outside the installation that it is bound to.
+Some ways out stay open: read
+[where what runs falls short](architecture/operation/hosts-outside.md#where-what-runs-falls-short)
+before you rely on this. A deployment that adds, removes or changes one needs
 `ehos.application.register` as well as `ehos.application.deploy` in its environment, so bind
 `ehos.registrar` on the application in the ephemeral environment too to whoever deploys there;
 a promotion that does needs it as above.
@@ -963,8 +1169,9 @@ the Elastic IP on AWS, the static address on GCP and the floating IP on OVHcloud
 checked the other providers yet. A service that admits its callers by address, such as one that
 binds an API key to it, can be given it, with two cautions:
 
-- **It is the installation's address, not the application's.** Every application on the server
-  that names a host, and EHOS itself, leaves from it, so a service that admits it admits them all.
+- **It is the installation's address, not the application's.** Whatever leaves the server
+  leaves from it: every pod, EHOS's and the cluster's own included. A service that admits it admits
+  them all.
   Keep the key that service gives the application in that application's secrets alone, and take the
   address as a second check, never as the caller's identity.
 - **It goes with the server.** Note each service you give it to. Before `ehosctl server down`, which
@@ -1025,7 +1232,7 @@ ehosctl deploy <application> --env <application>-try \
    EmpoweredHouse/ehos-tools#246).
 
 `ehosctl deploy --env production` is refused (`promotion_required`), the first time included.
-`ehosctl apps show <application>` says, later, which version is in force in each environment and
+`ehosctl apps show <application>` says, later, which version is the current one in each environment and
 whether it is active. A later version is tried and promoted the same way, and production's data is
 kept.
 
@@ -1151,6 +1358,9 @@ installation, who is also an administrator of that database. The
 > **Nobody has checked RDS yet.** The check of EHOS passed on a Cloud SQL instance. If a line of the
 > check cannot pass on RDS, EHOS refuses every deployment there
 > ([#1859](https://github.com/EmpoweredHouse/eh-os/issues/1859)).
+
+If EHOS itself uses a database of your own, do not run the `ehosctl resources` commands of this
+section that change the list. The warning in [Keep it running](#keep-it-running) says why.
 
 EHOS does not take a backup of such a database and does not restore it. EHOS opens no data session
 there either: a person reaches the data with the provider's own means, as
@@ -1594,6 +1804,32 @@ right to end connections.
 
 ## Looking after it
 
+### Learn that EHOS stopped, or refuses callers
+
+EHOS mails each administrator of the whole platform who has signed in and is not disabled when one
+of these occurs:
+
+- EHOS stopped outside an upgrade, and runs again. The mail says when it stopped, and gives the
+  command that shows why.
+- EHOS and the ingress controller refused 1,000 connections and requests in 5 minutes. The mail says
+  how many at least, and names the address with the most if EHOS knows it.
+
+EHOS sends at most one mail of each kind in an hour. If the installation sends no mail, EHOS writes
+only a line at `warning` in its own log. EHOS counts the refusals of the ingress controller only
+where the installation keeps its security logs. If you run more than one server of EHOS, each one
+counts only its own refusals. If you restart the server yourself, EHOS sends the mail too.
+
+EHOS cannot tell you that it is down. Let a service outside the server check the console:
+
+1. Choose a service that requests an address each minute and tells you when the request fails.
+2. Give it the address `https://<your console>/.well-known/openid-configuration`.
+3. Tell it to expect the status 200.
+
+If the certificates of the installation are from its own CA, give the service that CA. If only
+listed addresses reach the server, add the address of the service to the list.
+
+### Keep it running
+
 - **A restart** (`sudo reboot` on the server, or Oracle restarting it) needs nothing: k3s, the
   databases, EHOS and the applications come back in under two minutes, with their data. Reopen
   the tunnel. Do not *stop* the instance in Oracle's console: starting it again needs free capacity,
@@ -1610,7 +1846,31 @@ right to end connections.
 - **The sign-in of EHOS to its own database** is bound to its TLS connection. So a server that
   has a certificate that EHOS trusts, but not the key of the database, cannot take the password.
   It also cannot pass the sign-in on. On the database that `ehosctl install` makes, this always
-  holds. Your chart's values can name a database of your own
+  holds.
+
+  > **Do not run `ehosctl upgrade` or `ehosctl install` on an installation whose EHOS uses a
+  > database of your own.** Do not run `ehosctl resources add-database`, `mark-gone` or
+  > `remove-database` there either: they install EHOS again in the same way. These commands cannot
+  > keep the values that name your database under `governance.database`. An `ehosctl` before 0.78.0
+  > drops them and does not say so. EHOS can then start on a new, empty database in the cluster.
+  > `ehosctl` 0.78.0 and later refuses, and changes nothing.
+  >
+  > The refusal reads only the last revision that Helm deployed. It does not find your database if
+  > the revision that moved EHOS to it failed, or if you uninstalled the release. In both cases, use
+  > Helm first, not `ehosctl`.
+
+  Change such an installation with `helm upgrade`. If you uninstalled the release, use
+  `helm upgrade --install`: without `--install`, Helm refuses. Give the chart every value that the release has
+  now, not only the values of the database: Helm can put a value that you leave out back to its
+  default. For another version of EHOS, two values change:
+
+  - Set `image.digest` to the digest of that version. With the old digest, the old EHOS runs.
+  - Leave out `installed`, the record that `ehosctl` keeps of the version.
+
+  [Installing EHOS](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/install.md)
+  in ehos-tools lists the values of the database.
+
+  Your chart's values can name a database of your own
   (`governance.database.cloudnativepg.enabled: false`). That database must then offer
   SCRAM-SHA-256-PLUS. PostgreSQL offers it for a role whose password it keeps as SCRAM-SHA-256.
   Otherwise EHOS cannot sign in after the upgrade to this version, and its pods do not start. For
@@ -1638,23 +1898,52 @@ right to end connections.
   in, for what their credential grants until it expires; nobody can sign in again, and nothing can
   be deployed until it is back.
 - **Upgrades**: EHOS with `ehosctl upgrade`, to the newest release or `--to <version>`, with
-  `ehosctl` 0.41.0 or later for EHOS 0.29.0 and later ([Install EHOS](#3--install-ehos)). It prints
+  `ehosctl` 0.41.0 or later for EHOS 0.29.0 and later ([Install EHOS](#3--install-ehos)). If EHOS
+  uses a database of your own, do not run it: the warning under "The sign-in of EHOS to its own
+  database" above says why. The command prints
   the notes of every release on the way first, refuses to go back to an older version without
   `--allow-downgrade`, since migrations do not run backwards, and asks before a release that changes
-  the governance database, since there are no backups yet (#249). While a new version rolls out,
-  a server of the earlier version still answers. Once the new version has changed the database,
+  the governance database, since you cannot go back after such a change. To write a copy first,
+  answer no, and [copy EHOS's own database](#copy-the-database-of-ehos). While a new version rolls
+  out, a server of the earlier version still answers. Once the new version has changed the database,
   that server refuses each change and each credential, except a sign-in to the console: try again
   when the upgrade has finished. For the same reason, an older version installed with
   `--allow-downgrade` over a database that a newer one changed refuses them until you upgrade
   again. An EHOS installed with `mix ehos.install` before Stage 13 recorded no version: `upgrade` finds it by its image's digest,
   and moves one no release's image matches only with `--allow-unrecorded`. An application is
   upgraded by deploying its new image, as in step 6. `ehosctl versions` names a newer EHOS.
+- **What stops during an upgrade**: an upgrade replaces each pod of EHOS. A new pod of EHOS that
+  starts before its old pod stops waits for free room on the server, and does not stop the pod of
+  an application to make room. The times below come from an upgrade on a server of 2 CPUs, with
+  the replicas that the chart gives by default:
+  - The console, the API and the sign-in of applications do not stop. Each of these parts starts
+    its new pod before it stops the old one.
+  - The data gateway, the relay and the MCP server replace their two pods one at a time. While
+    each pod is replaced, 20 to 80 seconds each time, one pod does all the work. A session past the
+    limits of one pod, such as the tunnels of the data gateway, is refused until the second pod is
+    ready.
+  - OpenBao stops for about 1 minute, and the log stores for less. They stop before their new pod
+    starts. Such a pod takes back the room of its old pod. If the pod of an application took that
+    room in the meantime, EHOS stops that pod, as before. NATS, the log collectors and the
+    databases of EHOS work the same way.
+  - The new pods of EHOS need 153m of CPU and 336 MiB of memory free beside what the pods of the
+    server request. If the server has less, some new pods wait, and their old pods keep working.
+    `ehosctl upgrade` then fails after 10 minutes, and the upgrade is not complete. The new pods
+    still start by themselves when the server has room. Then run `ehosctl upgrade` again with the
+    same version: it completes the upgrade, and changes nothing that is already in place. [The smallest server](#1--make-the-server) does not have this room beside an
+    application. To see what the pods request, open the tunnel and run `kubectl describe node`: the
+    section "Allocated resources" shows it.
+  - If an upgrade waits for room, make room: give the server more CPU or memory, or remove an
+    ephemeral environment. A pod that waits shows `Pending` in `kubectl get pods -n ehos-system`.
 - **Logs**: what EHOS and the applications write is kept for seven days on the server's disk; past
   80% of the disk, the oldest days go first
   ([D-94](adr/0094-victorialogs-keeps-the-logs-and-every-query-is-narrowed-to-one-application-and-environment-by-a-filter-the-store-enforces.md)).
   They are read through EHOS: the console's logs pages, or `ehosctl logs`.
 - **Secrets' values**: OpenBao keeps them on the server's disk, encrypted with a key the
   installation keeps in a Secret; it unseals itself after a restart. Back both up, apart, as below.
+- **The secrets of two-factor authentication (2FA)**: the governance database keeps them, encrypted with a key that
+  the installation keeps in a Secret. Back the key up, apart from the database, as
+  [Back up the 2FA key](#back-up-the-2fa-key) says.
 - **AI assistants** sign people in to EHOS through the clients that an administrator lists, as
   [Allow an AI assistant](#allow-an-ai-assistant) says. A developer can also use the built-in
   client `mcp-inspector`, only if the chart's `governance.assistants.mcpInspector` is `true`. It is `false` unless you
@@ -1720,20 +2009,25 @@ right to end connections.
   deleted, the operator makes new keys at its next start and restarts the server, which then trusts
   only the new keys. Uninstalling EHOS keeps the
   Secret and the volume.
-- **The token** expires after 90 days; run `ehosctl install --version <the version that runs>` with
-  the new one.
+- **The token of the cluster**, if you gave one, expires after 90 days. Run
+  `ehosctl install --version <the version that runs>` with the new one as `GHCR_TOKEN`.
 - **Removing everything**: `ehosctl server down` removes the server, its network and its disk, with
   every database on it. It releases the server's address, which the provider
   may give to someone else: take it out of whatever admits it first, such as a mail relay's rule or a
   service an application calls ([Deploy an application](#6--deploy-an-application)).
-  There are no backups yet (#249): this cannot be undone. `down` says all this, with the
-  installation's provider, region and console, and removes nothing until you type the
+  This cannot be undone, and nothing copies the databases of the applications (#249). You can first
+  [copy EHOS's own database](#copy-the-database-of-ehos). `down` says all this, with
+  the installation's provider, region and console, and removes nothing until you type the
   installation's name (`ehosctl` 0.25 and later). `--yes` skips the question only with
   `--installation` on the command line, so a script names the server it removes.
   `down` keeps `~/.ehos/<installation>/`, from which `up` makes the server again. If you do not
-  make it again, remove that folder, and remove its copy and the state passphrase from the shared
-  password manager and from the recovery kit of the company
-  ([The recovery kit](#the-recovery-kit)). Keep the passphrase if another installation uses it.
+  make it again, first move two things in that folder to another place: the recovery kits in
+  `recovery-kits/`, and the copies of EHOS's database in `backups/`. Then remove
+  `~/.ehos/<installation>/`. Then remove its copy and the state passphrase from the shared
+  password manager. Keep the passphrase if another installation uses it, or while you keep a copy of
+  EHOS's database that it opens. The file of the recovery kit
+  ([The recovery kit](#the-recovery-kit)) holds the keys of the snapshots and of these copies. The
+  company removes the file only when it keeps none of them.
   An `up` from a copy that stays makes a new server. If no other installation pulls with the
   machine account ([A token for the cluster](#a-token-for-the-cluster)), revoke each of its tokens
   now. Until you revoke a token, it reads the packages for up to 90 days. Remove the account, or
@@ -1777,6 +2071,382 @@ right to end connections.
   its address cannot reach the internet either: run `up` again within fifteen minutes, while its
   first boot still waits for the network. Past them its first boot has failed, and
   `up --replace` makes it again.
+
+### Reserve memory for k3s on a server that runs
+
+A server made with the modules of an EHOS release before 0.47.0 gives all of its memory to pods. If the
+pods fill it, k3s can run out of memory. A server made with the modules of 0.47.0 or 0.48.0 has the
+reserve, but not the threshold at which [k3s evicts pods](#1--make-the-server). `ehosctl` does not change a
+server that runs, so you add them by hand. The steps below set both, and
+let pods start after an eviction. They also apply to a server that has only the reserve. An
+installation keeps the release of its modules: if you make its server again, give `ehosctl server up`
+this release or later as `--version`, or do these steps again.
+
+1. [Open the tunnel](#2--open-the-tunnel), and read the memory of the node:
+
+   ```bash
+   KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial get nodes \
+     -o custom-columns=CAPACITY:.status.capacity.memory,ALLOCATABLE:.status.allocatable.memory
+   ```
+
+   If `ALLOCATABLE` is 1150976Ki (1 GiB and 100 MiB) less than `CAPACITY`, the server has all of this.
+   Stop here.
+
+2. Read the memory that the pods request, in the line `memory` under *Allocated resources*:
+
+   ```bash
+   KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial describe nodes
+   ```
+
+3. Read the memory that the pods use, in the last line:
+
+   ```bash
+   KUBECONFIG=~/.ehos/trial/kubeconfig kubectl --context ehos-trial top pods -A --sum
+   ```
+
+4. Add 1124Mi to each of the two numbers. Compare each sum with `CAPACITY`, where 1Mi is 1024Ki.
+
+   **Do not continue if one of the sums is more than `CAPACITY`.** Leave about 800 MiB between the sum
+   for use and `CAPACITY`: in our measurement, an upgrade of EHOS used that much more than normal
+   traffic. After the restart in step 6, all pods together must stay below the new `ALLOCATABLE`:
+
+   - If the pods request more, k3s stops running pods that do not fit, production's among them. A
+     stopped pod starts again only when there is room for it.
+   - If the pods use more, k3s evicts pods, or the kernel stops processes in them, a database's among
+     them.
+
+   Give the server more memory first ([Make the server](#1--make-the-server)), or remove ephemeral
+   environments.
+
+5. Sign in to the server with your SSH key. `ehosctl server status` gives its address:
+
+   ```bash
+   ssh -i <your key> ubuntu@<address of the server>
+   ```
+
+   Then add the four settings:
+
+   - `system-reserved` is the reserve.
+   - `eviction-hard` is the threshold. It replaces the thresholds that k3s sets itself, so it names the
+     two for the disks too.
+   - `enable-admission-plugins` lets a pod that requests memory or CPU start after an eviction. It
+     replaces the list that k3s sets itself, so it names `NodeRestriction` too.
+   - `terminated-pod-gc-threshold` limits the pods that have ended, evicted ones too, that k3s keeps.
+
+   ```bash
+   sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+   sudo tee /etc/rancher/k3s/config.yaml.d/ehos-memory.yaml <<'EOF'
+   kubelet-arg+:
+     - system-reserved=memory=1Gi
+     - eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%
+   kube-apiserver-arg+:
+     - enable-admission-plugins=NodeRestriction,PodTolerationRestriction
+   kube-controller-manager-arg+:
+     - terminated-pod-gc-threshold=200
+   EOF
+   ```
+
+6. Restart k3s on the server, at a time when no deployment runs:
+
+   ```bash
+   sudo systemctl restart k3s
+   ```
+
+   If both sums fit, the pods continue to run, so the console and the applications stay up. The
+   Kubernetes API does not answer for some seconds. In that time, EHOS cannot deploy.
+
+   If the command fails, or step 7 gets no answer after 2 minutes, delete
+   `/etc/rancher/k3s/config.yaml.d/ehos-memory.yaml` and restart k3s again.
+   `sudo journalctl -u k3s` gives the reason.
+
+7. Do step 1 again. `ALLOCATABLE` is now 1150976Ki less than `CAPACITY`.
+
+8. On the server, read the two other settings from the last start of k3s:
+
+   ```bash
+   sudo journalctl -u k3s | grep -oE 'enable-admission-plugins=[A-Za-z,]+|terminated-pod-gc-threshold=[0-9]+' | tail -n 2
+   ```
+
+   The output is `enable-admission-plugins=NodeRestriction,PodTolerationRestriction` and
+   `terminated-pod-gc-threshold=200`.
+
+To remove what you added, delete `ehos-memory.yaml` and restart k3s again. A server that had the
+reserve before these steps keeps it.
+
+### Collect the server's own logs on a server that runs
+
+The security logs also hold the lines that the server writes for SSH, sudo and k3s. They show who
+signed in to the server, who used sudo, and what k3s did. A server made with the modules of this
+EHOS release or later writes these lines to a file that EHOS collects. A server made with an earlier
+release does not, and `ehosctl` does not change a server that runs. So you add three files by hand.
+EHOS removes the arguments and the variables of a sudo command before it keeps the line.
+
+You need this EHOS release or later on the installation, and your SSH key for the server. The steps
+do not restart k3s, EHOS or an application.
+
+1. Sign in to the server with your SSH key. `ehosctl server status` gives its address:
+
+   ```bash
+   ssh -i <your key> ubuntu@<address of the server>
+   ```
+
+2. Check that the server uses rsyslog. The command prints `active`:
+
+   ```bash
+   systemctl is-active rsyslog
+   ```
+
+   If it prints another word, stop here: without rsyslog, the server writes no line for EHOS.
+
+3. Write the three files. The first makes the directory, the second writes the lines, and the third
+   keeps the file small:
+
+   ```bash
+   sudo tee /etc/tmpfiles.d/ehos.conf >/dev/null <<'EOF'
+   d /var/log/ehos 2750 syslog root -
+   d /var/log/ehos-apiserver 0750 root root -
+   f /var/log/ehos-apiserver/audit.log 0640 root root -
+   EOF
+   sudo tee /etc/rsyslog.d/40-ehos.conf >/dev/null <<'EOF'
+   template(name="ehos_node" type="list" option.jsonf="on") {
+     property(outname="time" name="timereported" dateFormat="rfc3339" format="jsonf")
+     property(outname="host" name="hostname" format="jsonf")
+     property(outname="program" name="programname" format="jsonf")
+     property(outname="pid" name="procid" format="jsonf")
+     property(outname="level" name="syslogseverity-text" format="jsonf")
+     property(outname="message" name="msg" format="jsonf")
+   }
+   if ($programname == ["sshd", "sshd-session", "sudo", "k3s"]) then {
+     action(type="omfile" file="/var/log/ehos/node.log" template="ehos_node" fileOwner="syslog" fileGroup="root" fileCreateMode="0640")
+   }
+   EOF
+   sudo tee /etc/logrotate.d/ehos >/dev/null <<'EOF'
+   /var/log/ehos/node.log {
+     daily
+     rotate 7
+     missingok
+     notifempty
+     compress
+     delaycompress
+     create 0640 syslog root
+     postrotate
+       /usr/lib/rsyslog/rsyslog-rotate
+     endscript
+   }
+   EOF
+   ```
+
+4. Make the directory, then restart rsyslog. The system's journal keeps the lines that arrive
+   during the restart:
+
+   ```bash
+   sudo systemd-tmpfiles --create /etc/tmpfiles.d/ehos.conf
+   sudo systemctl restart rsyslog
+   ```
+
+5. Read the newest sudo command in the file. It is a line of JSON with the command that you ran:
+
+   ```bash
+   sudo grep COMMAND= /var/log/ehos/node.log | tail -n 1
+   ```
+
+   If there is no line, run `sudo rsyslogd -N1`, which gives an error in the rule. Then run
+   `ls -ld /var/log/ehos`. It must show the owner `syslog` and the group `root`.
+
+6. In the console, open **Installation**, **Logs**, **Security**. Search for `COMMAND=`. The line
+   shows the name of the node, who ran the command and the program, without its arguments.
+
+   If the installation keeps no logs of its own (`telemetry.store.enabled` is `false`), the console
+   says that EHOS cannot read the logs. Search for the same line at the destination of the logs.
+
+EHOS does not tell you when these lines stop. If you make the server again, give `ehosctl server up`
+this release or later as `--version`, or do these steps again.
+
+To stop the lines, delete the three files and restart rsyslog. Then delete the file with the lines
+that the server still keeps:
+
+```bash
+sudo rm /etc/tmpfiles.d/ehos.conf /etc/rsyslog.d/40-ehos.conf /etc/logrotate.d/ehos
+sudo systemctl restart rsyslog
+sudo sh -c 'rm -f /var/log/ehos/node.log*'
+```
+
+EHOS keeps the lines that it already took until the retention of the security logs ends.
+
+### Record who changed the cluster on a server that runs
+
+The security logs also hold the audit log of the Kubernetes API: who changed something in the
+cluster, what they changed and when. It also has each read of a Secret and each command that
+a person runs in a pod. A server made with the modules of this EHOS release or later writes it.
+A server made with an earlier release does not. You add two files by hand and restart k3s once.
+
+You need this EHOS release or later on the installation, and your SSH key for the server. The
+Kubernetes API does not answer for some seconds during the restart, and nothing can deploy then. The
+pods keep running.
+
+1. Do steps 1 to 4 of
+   [Collect the server's own logs on a server that runs](#collect-the-servers-own-logs-on-a-server-that-runs)
+   with the files of this release, also if you did them before. The first file now makes the
+   directory of the audit log too.
+
+2. Check that the audit log is there. The command prints `640 root:root`:
+
+   ```bash
+   sudo stat -c '%a %U:%G' /var/log/ehos-apiserver/audit.log
+   ```
+
+   If it prints an error, do step 1 again. Without this file, EHOS cannot read what the
+   API server writes.
+
+3. Write the policy, which says what the API server records. It never records the body of
+   a request, so no value of a Secret is in the log:
+
+   ```bash
+   sudo tee /etc/rancher/k3s/ehos-audit-policy.yaml >/dev/null <<'EOF'
+   # What the API server writes to its audit log (EHOS, D-264). The first rule that matches decides.
+   apiVersion: audit.k8s.io/v1
+   kind: Policy
+   rules:
+     # A refused change of a Secret can quote its value in the answer, which is not written.
+     - level: Metadata
+       omitStages: [ResponseComplete, Panic]
+       verbs: [create, update, patch]
+       resources:
+         - {group: "", resources: [secrets, "secrets/*"]}
+     # Each request for a Secret or a service account's token, a read too, whoever sends it.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       resources:
+         - {group: "", resources: [secrets, serviceaccounts/token]}
+     # Each way into a pod, and its output.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       resources:
+         - {group: "", resources: [pods/exec, pods/attach, pods/portforward, pods/proxy, pods/log, pods/ephemeralcontainers, services/proxy, nodes/proxy]}
+     # A write to these states can change labels, which the cluster's rules trust.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       verbs: [update, patch]
+       resources:
+         - {group: "", resources: [namespaces/status]}
+     - level: Metadata
+       omitStages: [RequestReceived]
+       userGroups: ["system:serviceaccounts"]
+       verbs: [update, patch]
+       resources:
+         - {group: "", resources: [pods/status]}
+     # The cluster's own components report states all the time.
+     - level: None
+       users: &cluster ["system:apiserver", "system:kube-controller-manager", "system:kube-scheduler", "system:kube-proxy", "system:k3s-supervisor", "system:k3s-controller", "k3s-cloud-controller-manager"]
+       resources: &status
+         - {group: coordination.k8s.io, resources: [leases]}
+         - {group: "", resources: [events]}
+         - {group: events.k8s.io}
+         - {group: authentication.k8s.io, resources: [tokenreviews]}
+         - {group: authorization.k8s.io}
+         - {group: "", resources: ["*/status"]}
+         - {group: apps, resources: ["*/status"]}
+         - {group: batch, resources: ["*/status"]}
+         - {group: policy, resources: ["*/status"]}
+         - {group: networking.k8s.io, resources: ["*/status"]}
+         - {group: apiextensions.k8s.io, resources: ["*/status"]}
+         - {group: apiregistration.k8s.io, resources: ["*/status"]}
+         - {group: flowcontrol.apiserver.k8s.io, resources: ["*/status"]}
+         - {group: postgresql.cnpg.io, resources: ["*/status"]}
+         - {group: cert-manager.io, resources: ["*/status"]}
+     - level: None
+       userGroups: ["system:serviceaccounts", "system:nodes"]
+       resources: *status
+     # Every other write, whoever sends it.
+     - level: Metadata
+       omitStages: [RequestReceived]
+       verbs: [create, update, patch, delete, deletecollection]
+     # The other reads of the cluster's own components and of workloads.
+     - level: None
+       users: *cluster
+     - level: None
+       userGroups: ["system:serviceaccounts", "system:nodes"]
+     - level: None
+       nonResourceURLs: ["/healthz*", "/livez*", "/readyz*", "/version", "/api", "/api/*", "/apis", "/apis/*", "/openapi/*"]
+     # What is left is a person's.
+     - level: Metadata
+       omitStages: [RequestReceived]
+   EOF
+   ```
+
+4. Tell k3s to use it. This file adds to the configuration of k3s and replaces nothing in it:
+
+   ```bash
+   sudo mkdir -p /etc/rancher/k3s/config.yaml.d
+   sudo tee /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml >/dev/null <<'EOF'
+   kube-apiserver-arg+:
+     - audit-policy-file=/etc/rancher/k3s/ehos-audit-policy.yaml
+     - audit-log-path=/var/log/ehos-apiserver/audit.log
+     - audit-log-maxsize=10
+     - audit-log-maxbackup=24
+     - audit-log-maxage=8
+   EOF
+   ```
+
+5. Restart k3s, then wait until the command prints the node as `Ready`:
+
+   ```bash
+   sudo systemctl restart k3s
+   sudo k3s kubectl get nodes
+   ```
+
+   If k3s does not start, remove the file of step 4 and restart k3s again. The server then runs as
+   before:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
+   sudo systemctl restart k3s
+   ```
+
+6. In the console, open **Installation**, **Logs**, **Security**. Search for `system:admin`. A line
+   shows who made the request, what the request did and to which object.
+
+The server keeps 250 MB of the audit log at most. The file on the server also has the arguments of
+the commands that people run in pods, which can hold a password. Only root and the log collector of
+EHOS read it. EHOS removes the arguments before it keeps the line.
+
+The name in a line is the name in the person's certificate, which `ehosctl server tunnel` gives to
+each installation administrator. A person who uses the admin file of k3s is `system:admin` in the
+line, so do not share that file.
+
+To stop the audit log:
+
+1. Remove the settings. If you added the log to the server by the steps above, remove the file of
+   step 4:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/config.yaml.d/ehos-audit.yaml
+   ```
+
+   If the server has the log from its first boot, the settings are in `/etc/rancher/k3s/config.yaml`.
+   Remove the 5 items there that start with `audit-`.
+
+2. Do not remove the policy while a setting names it: k3s then does not start. This command must
+   print nothing:
+
+   ```bash
+   sudo grep -rs 'audit-policy-file' /etc/rancher/k3s/config.yaml /etc/rancher/k3s/config.yaml.d
+   ```
+
+3. Restart k3s, and make sure that the cluster answers:
+
+   ```bash
+   sudo systemctl restart k3s
+   sudo k3s kubectl get nodes
+   ```
+
+4. Remove the policy and the log that the server still keeps. Leave the directory, which the log
+   collector has open:
+
+   ```bash
+   sudo rm /etc/rancher/k3s/ehos-audit-policy.yaml
+   sudo sh -c 'rm -f /var/log/ehos-apiserver/audit*.log'
+   ```
 
 ### Remove the role `ehos_sessions` that EHOS 0.24.0 to 0.28.0 left
 
@@ -1862,17 +2532,17 @@ this section, with the values of your installation.
 Keep these in a password manager that the installation administrators share:
 
 - the state passphrase;
-- the token of the machine account that the cluster pulls images with
+- if the cluster pulls private images, the token of the machine account
   ([A token for the cluster](#a-token-for-the-cluster)).
 
 The copy of `~/.ehos/<installation>/` does not go in the shared password manager.
 `ehosctl server export` writes it to a file that only the key of the person opens (below).
 
 The company that owns the installation keeps its recovery kit in a password manager of its own
-([The recovery kit](#the-recovery-kit)), with the backup of the key of OpenBao. If the shared
-password manager holds the backup of the key of OpenBao, move the backup to the recovery kit. If
-it holds the SSH key that every installation administrator shared before each had their own,
-delete that key after `ehosctl server admin remove shared`.
+([The recovery kit](#the-recovery-kit)). The recovery kit holds the key of OpenBao and the 2FA
+key. If the shared password manager holds a copy of one of these keys, move that copy to
+the password manager of the company. If it holds the SSH key that every installation administrator
+shared before each had their own, delete that key after `ehosctl server admin remove shared`.
 
 Do not share these:
 
@@ -1883,9 +2553,8 @@ Do not share these:
   `roles/compute.admin` on the project is enough for `ehosctl server`, since the server has no
   service account. Do not give Owner or Editor;
 - the GitHub token that reads EHOS's releases: each installation administrator makes their own;
-- the key of OpenBao. With the `kubeconfig` that `ehosctl server tunnel` writes, the person reads
-  it from the cluster with the command in
-  [Backing up and restoring OpenBao](#backing-up-and-restoring-openbao).
+- the key of OpenBao, the 2FA key and the recovery kit. With the `kubeconfig` that
+  `ehosctl server tunnel` writes, the person can read both keys from the cluster.
 
 **The cloud role reads every secret.** The key of OpenBao, the encryption key of k3s and the data
 of OpenBao are on the one disk of the server. A person who may copy that disk can read the value of
@@ -1954,8 +2623,8 @@ copy. An `up --force` from an older copy applies the SSH entries of that copy.
 `export` does not write over a file. A second export of the day has the same default name, so give
 each export its own file with `--output`, for example `--output ehos-<installation>-<person>.age`.
 
-For the recovery kit of the company, use `--passphrase` in place of `--to`. age asks for the
-passphrase of the file, or makes one and prints it.
+A copy is not a recovery kit, because it holds no key of the cluster. For the company, write a
+recovery kit with `ehosctl server recovery-kit` ([The recovery kit](#the-recovery-kit)).
 
 The file leaves out what the next commands write again: `tofu/`, the files of the tunnel, and
 `kubeconfig`, the administrator credential of the cluster.
@@ -1963,7 +2632,7 @@ The file leaves out what the next commands write again: `tofu/`, the files of th
 says what the file holds, and what `import` refuses.
 
 Both workstations need `ehosctl` 0.64.0 or later, and age 1.3.2 through mise:
-`mise install age@1.3.2`.
+`mise install aqua:FiloSottile/age@1.3.2`.
 
 To import the file on the workstation of the person:
 
@@ -1980,9 +2649,9 @@ To import the file on the workstation of the person:
      another name, add `--name <your entry>`.
    - For a copy, `ehosctl server tunnel` alone. Send your public IPv4 address to the owner of the
      state, who adds it with `ehosctl server allow --name <your name> --address <your address>`.
-3. Run `ehosctl install --installation <installation> --version <the version that runs>` with the
-   token of the machine account as `GHCR_TOKEN`. It adds the installation to the configuration of
-   `ehosctl`. On the server it changes only the token that the cluster pulls images with.
+3. Run `ehosctl install --installation <installation> --version <the version that runs>`. It adds
+   the installation to the configuration of `ehosctl`. Without `GHCR_TOKEN`, the cluster keeps the
+   token that it holds.
 4. Remove the file.
 
 If the owner of the state cannot run `up` or `down` any more, a copy takes the state over with
@@ -2001,7 +2670,7 @@ If an installation administrator leaves:
    If their token is revoked first, the cluster cannot pull a new image.
 3. If they could read the token of the machine account, replace it. Make a new token for the
    machine account, and run `ehosctl install` with it as in step 2. Then revoke the old token. If
-   they could sign in as the machine account, change its password and its second factor first, and
+   they could sign in as the machine account, change its password and its 2FA first, and
    revoke each of its tokens except the new one. Check its email address, its recovery codes, its
    SSH keys and the applications that it authorized. Put the new token in the shared password
    manager. Put it in the recovery kit of the company too, with the sign-in if it changed
@@ -2030,9 +2699,12 @@ If an installation administrator leaves:
    SSH then refuses the addresses of the person who left. If a person who stays has an address or
    a block of the person who left, such as a shared office network, SSH still admits it. Make
    such a block narrower if you can.
-6. Keep the snapshots of OpenBao and the backup of its key where the person who left cannot reach
-   them. With the key, they can read every snapshot. `ehosctl` cannot rotate the key yet
+6. Keep the snapshots of OpenBao and the recovery kit where the person who left cannot reach
+   them. With the key of OpenBao, they can read every snapshot. `ehosctl` cannot rotate the key yet
    ([Rotate the key of OpenBao](#rotate-the-key-of-openbao)).
+7. The owner of the state writes a new recovery kit, with a new passphrase
+   ([The recovery kit](#the-recovery-kit)). Steps 4 and 5 changed the server. If the person kept an
+   old file and its passphrase, they can still read the keys and the state passphrase in it.
 
 An SSH session that the person has open stays open after `admin remove`, with `sudo`. After step 5,
 end each open SSH connection on the server with `sudo pkill -u ubuntu sshd`. This also ends your
@@ -2062,10 +2734,11 @@ Prerequisites:
 - On GCP, a sign-in to the project with a role that changes its roles, such as Owner.
 - On Oracle Cloud, a sign-in to the tenancy as a member of the group `Administrators`, and the
   `oci` command with an API key of your own.
-- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): the file of the copy
-  of `~/.ehos/<installation>/` and its passphrase, the state passphrase, and the token of the
-  machine account that the cluster pulls images with. If the copy or the passphrase is lost, do
-  steps 1 and 2, then follow [Without a current copy](#without-a-current-copy).
+- The recovery kit of the company ([The recovery kit](#the-recovery-kit)): the file and its
+  passphrase, and the token of the machine account if the cluster pulls images with one. If the file
+  or its passphrase is lost, do steps 1 and 2, then follow
+  [Without a current copy](#without-a-current-copy).
+- `ehosctl` 0.77.0 or later, which opens the file.
 
 1. Remove the access to the cloud account of each person who left and of the company that built
    the installation:
@@ -2104,7 +2777,10 @@ Prerequisites:
    1. Run `ehosctl server import <file>` with the passphrase of the file. If
       `~/.ehos/<installation>/` is there, add `--force`: `import` moves the folder to
       `~/.ehos/<installation>.before-import-<time>`. It puts the copy in
-      `~/.ehos/<installation>/`, and prints "Exported": the time when the file was made.
+      `~/.ehos/<installation>/`, and prints "Exported": the time when the file was made. It keeps
+      the state passphrase in the keychain of your computer, or says how to read it from the file.
+      It writes neither the key of OpenBao nor the 2FA key to the computer or the cluster. Keep the
+      file, which still holds them.
    2. Run the command of step 2 again, from 1 day before that time. "Exported" is not the time of
       the state: a copy that is already old can be exported again. If you do not know that the
       owner of the state made the file right after an `up`, start from the day when the server
@@ -2131,15 +2807,15 @@ Prerequisites:
 4. If the copy is old, remove `~/.ehos/<installation>/`, and follow
    [Without a current copy](#without-a-current-copy).
 5. Make a new SSH key for the company: `ssh-keygen -t ed25519 -f ~/.ssh/<installation>_owner`.
-6. Make that key the provisioning key, and name yourself an installation administrator with it,
-   with the state passphrase in `EHOS_STATE_PASSPHRASE`:
+6. Make that key the provisioning key, and name yourself an installation administrator with it. If
+   `import` did not keep the state passphrase in the keychain, set `EHOS_STATE_PASSPHRASE` to it:
 
    ```bash
    ehosctl server up --installation <installation> --ssh-key ~/.ssh/<installation>_owner \
      --provisioning-key ~/.ssh/<installation>_owner.pub --administrator <your name> --force
    ```
 
-   The copy from the recovery kit does not own the state: `--force` takes the state over.
+   The copy in the recovery kit does not own the state: `--force` takes the state over.
 
    The server keeps its disk and its address. The report shows your name. On Oracle Cloud, a timer
    on the server adds your key within 2 minutes, and `up` waits for it. On GCP, the old
@@ -2175,6 +2851,8 @@ Prerequisites:
 9. Do steps 2, 3, 5 and 6 of "If an installation administrator leaves" in that section, and end
    the open SSH sessions as the paragraph after those steps says: the token that the cluster
    pulls with, the SSH entries, the open sessions, and OpenBao.
+10. Write a new recovery kit on this computer, which owns the state now
+    ([The recovery kit](#the-recovery-kit)). Give it a new passphrase.
 
 You stay an installation administrator with the provisioning key. On GCP, `admin remove` refuses
 to remove you while your key is the provisioning key. Keep the private key where only the company
@@ -2205,11 +2883,14 @@ change the server while you adopt it.
 
 2. Make a new state passphrase of at least 16 characters in the password manager of the company,
    and save it there first. Do not use the passphrase of the old copy: the people who left can know
-   it. Then paste it into this command, which does not show it:
+   it. Then paste this command. If `State passphrase:` does not show, press Enter. When it shows,
+   paste the passphrase, then press Enter. The terminal does not show the passphrase:
 
    ```bash
-   IFS= read -rs EHOS_STATE_PASSPHRASE && export EHOS_STATE_PASSPHRASE
+   printf 'State passphrase: ' && IFS= read -rs EHOS_STATE_PASSPHRASE && echo && [ -n "${EHOS_STATE_PASSPHRASE:+set}" ] && export EHOS_STATE_PASSPHRASE && echo 'The passphrase is set.'
    ```
+
+   If `The passphrase is set.` does not show, the passphrase was empty: run the command again.
 
 3. On GCP, sign in with `gcloud auth login` and `gcloud auth application-default login`. `adopt`
    lists the resources with the first, and OpenTofu reads them with the second. The account must
@@ -2253,9 +2934,12 @@ change the server while you adopt it.
    On Oracle Cloud, give `up`
    `--oci-profile` with a profile that can change the server, unless that profile is `DEFAULT`.
    `up` records the profile.
-6. Put the new folder and the new passphrase in the recovery kit, in place of the old copy. Remove
-   the old copy and its passphrase from the recovery kit and from the password manager that the
-   installation administrators share. Delete `~/.ehos/<installation>.old`.
+6. If `~/.ehos/<installation>.old/` holds copies of EHOS's database in `backups/`, or recovery kits in
+   `recovery-kits/`, move those that you want to keep to another place.
+7. Write a new recovery kit ([The recovery kit](#the-recovery-kit)). It holds the new folder and the
+   new passphrase. Keep the old recovery kit as long as that section says: it holds the passphrase
+   that opens the old copies. Remove the old copy of the folder and its passphrase from the password
+   manager that the installation administrators share. Delete `~/.ehos/<installation>.old`.
 
 `adopt` finds each resource of the module by its name, `ehos-<installation>`. It also lists some
 other resources on the network of the module:
@@ -2346,12 +3030,14 @@ by hand, as on GCP.
 
 OpenBao holds the values of the secrets people supply
 ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)).
-A backup is two things, kept in different places: snapshots of its data, unreadable without the
-key, and the key, which holds nothing without a snapshot. Nobody holds a token for OpenBao; a
-backup uses the account `ehos-openbao-admin`, which no pod runs as, through a token `kubectl`
-makes for it. That account may change OpenBao's policies, so it can give itself any right: never
-let anyone but the cluster's administrators make a token for it. With the tunnel open and
-`KUBECONFIG=~/.ehos/trial/kubeconfig`, forward OpenBao's port in one terminal:
+A backup is two things, kept in different places: snapshots of its data, unreadable without the key,
+and the key, which holds nothing without a snapshot. You take the snapshots by hand, as below. The
+recovery kit of the company holds the key ([The recovery kit](#the-recovery-kit)).
+
+Nobody holds a token for OpenBao; a backup uses the account `ehos-openbao-admin`, which no pod runs
+as, through a token `kubectl` makes for it. That account may change OpenBao's policies, so it can
+give itself any right: never let anyone but the cluster's administrators make a token for it. With
+the tunnel open and `KUBECONFIG=~/.ehos/trial/kubeconfig`, forward OpenBao's port in one terminal:
 
 ```bash
 kubectl -n ehos-system port-forward service/ehos-openbao 8200:8200
@@ -2374,12 +3060,13 @@ bao() { curl -sS --fail-with-body --cacert openbao-ca.crt --resolve ehos-openbao
 (umask 077; bao -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot -o "openbao-$(date +%F).snap.part" && mv "openbao-$(date +%F).snap.part" "openbao-$(date +%F).snap")
 ```
 
-and, once and after every rotation of it, the key, with every key the Secret holds, straight to
-the recovery kit of the company ([The recovery kit](#the-recovery-kit)), apart from the snapshots:
+Keep the snapshots apart from the recovery kit: together they give every secret value. Make sure
+that the recovery kit is not older than the key: `ehosctl server status` warns when the keys differ.
 
-```bash
-(umask 077; kubectl -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}' > /somewhere/else/openbao-seal.json)
-```
+> **The recovery kit holds the keys of the Secret, not the key that OpenBao runs with.** If a person
+> changed the Secret and OpenBao did not restart, a new recovery kit may not open the snapshots, and
+> `status` does not warn. Keep the recovery kit from before the change. Do not restart OpenBao before
+> you know why the Secret changed: the running OpenBao can have the last copy of the old key.
 
 **Restore** a snapshot into the same installation, which takes OpenBao back to that moment;
 `-w '%{http_code}\n'` prints 204 when it is done:
@@ -2389,32 +3076,94 @@ bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-
 ```
 
 **Restore into a new installation**, made with `ehosctl install`, whose OpenBao has a key of its
-own: force the snapshot in, give OpenBao the keys the snapshot was sealed with, and restart it.
-An installation whose key was rotated through `secrets.seal` sets the same ids once the Secret
-holds those keys, never before: an id with no key keeps OpenBao from starting.
+own. Use the recovery kit of the installation that the snapshot is from. Keep it, also when
+`ehosctl server up` or `ehosctl install` tells you to write a new one. Write the new one only after
+these steps.
+
+1. Force the snapshot in:
+
+   ```bash
+   bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
+   ```
+
+2. If you have a copy of the governance database, restore it now
+   ([Open a copy](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-backup.md#open-a-copy)).
+   The next step asks about the 2FA key too, and checks that key against the authenticator apps in
+   the database.
+3. Put the keys back at a terminal, with the tunnel open:
+
+   ```bash
+   ehosctl server restore-keys <recovery kit>.age --installation trial
+   ```
+
+   age asks for the passphrase of the file. Then `ehosctl` asks before it writes each key, and any
+   answer but yes changes nothing. If the recovery kit is of another installation, each question gives
+   both names. `ehosctl` writes the key of OpenBao. If OpenBao is sealed or does not run, `ehosctl`
+   then restarts it, and says whether it is unsealed. `ehosctl` keeps each key that it replaces in
+   the cluster, in a Secret whose name it prints.
+4. If `ehosctl` says that it did not restart OpenBao, OpenBao was still unsealed, and only a restart
+   tests the key. Restart it, then run the command of step 3 again:
+
+   ```bash
+   kubectl -n ehos-system rollout restart deployment/ehos-openbao
+   ```
+
+5. Write a new recovery kit when the installation works.
+
+If OpenBao stays sealed, the key is not the key of the snapshot. Run the command of step 3 again with
+the recovery kit of the installation that the snapshot is from.
+
+> **Do not put an old key back into an OpenBao that works.** If you did not restore a snapshot, and the
+> key in the cluster is right, answer no to the question about the key of OpenBao. With a wrong key,
+> OpenBao is sealed after its next restart. The command then goes on to the 2FA key, and
+> ends with an error, because one key is not in place.
+
+OpenBao finds a key by its id. If the recovery kit has other ids than the installation, `ehosctl`
+changes nothing, shows both sets, and prints a command that puts the keys in. Run that command only
+for a restored snapshot. Do not set the ids first: an id with no key keeps OpenBao from starting.
+
+[Putting the keys of a recovery kit back into a cluster](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-restore-keys.md)
+has the order, and each answer of the command.
+
+**If the Secret of the key was removed**, the chart refuses to install or upgrade until it is back,
+since a new key would leave the data unreadable. Do not restart OpenBao: its pod can hold the last
+copy of the key. Run the command of step 3 with the last recovery kit. Here the command also needs
+the state passphrase and your SSH key, to compare the key in the pod with the recovery kit:
+
+- If the two are the same, answer yes, then do step 4.
+- If the two differ, the question says so. The key in the pod is the last one that the Secret held, and
+  can be the last copy of the right key. Answer no, unless you are sure of the recovery kit. After a
+  yes, `ehosctl` first keeps the key of the pod in the cluster.
+- If the command cannot read the key in the pod, the question says so. Answer no: a yes loses the copy
+  in the pod.
+
+After a no, the last copy of the key can still be in the pod alone. Keep it at once, as
+[If the Secret is not in the cluster](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-restore-keys.md#if-the-secret-is-not-in-the-cluster)
+says. Then do one of these:
+
+- If the key of the recovery kit is the right one, run the command of step 3 again, and answer yes.
+- If the key of the pod is the right one,
+  [make the Secret again](#make-the-secret-of-the-key-of-openbao-again) from it.
+
+**If the key is in a Secret of your own**, which `secrets.seal.existingSecret` names, `recovery-kit`
+reads it there, but `restore-keys` does not write it. If that Secret does not hold the key of the
+recovery kit, `restore-keys` refuses, and prints a command that puts it there. That command gives
+the key from `age` to `kubectl` through a pipe, and writes no file. Run it in bash or zsh, only if
+the key in that Secret is wrong. Then restart OpenBao as in step 4, and read its state, which
+`restore-keys` does not check for a Secret of your own. `mise use -g aqua:FiloSottile/age@1.3.2`
+installs `age`.
+
+First wait until this shows only the new pod, because the old pod still answers with the old key:
 
 ```bash
-bao -w '%{http_code}\n' -H @openbao-token.header --data-binary @openbao-2026-10-13.snap https://ehos-openbao.ehos-system.svc:8200/v1/sys/storage/raft/snapshot-force
+kubectl -n ehos-system get pods -l app.kubernetes.io/component=openbao
 ```
+
+Then read the state. It is `Sealed false` when the key is right:
 
 ```bash
-kubectl -n ehos-system patch secret ehos-openbao-seal --type merge --patch-file <(printf '{"data":%s}' "$(cat /somewhere/else/openbao-seal.json)")
+kubectl -n ehos-system exec deployment/ehos-openbao -- bao status
 ```
-
-```bash
-kubectl -n ehos-system delete pod -l app.kubernetes.io/component=openbao
-```
-
-If the Secret itself was removed, the chart refuses to install or upgrade until it is back, since a
-new key would leave the data unreadable. Make it again from the saved keys, marked as the
-release's, instead of patching it:
-
-```bash
-printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":%s}' "$(cat /somewhere/else/openbao-seal.json)" | kubectl create -f -
-```
-
-`kubectl -n ehos-system exec deployment/ehos-openbao -- bao status` then says `Sealed false`. The
-chart keeps the keys it finds on every later upgrade.
 
 **When you are done**, end the session and remove its token. After a forced restore OpenBao no
 longer knows the token and answers 403, which is expected:
@@ -2423,27 +3172,368 @@ longer knows the token and answers 403, which is expected:
 bao -X POST -H @openbao-token.header https://ehos-openbao.ehos-system.svc:8200/v1/auth/token/revoke-self; rm -f openbao-token.header
 ```
 
+#### Back up the key of OpenBao before EHOS 0.48.0
+
+An EHOS before 0.48.0 has no 2FA key, and `ehosctl` writes no recovery kit for it. Back
+the key of OpenBao up by hand before you upgrade. The commands below are for the installation `trial`.
+They need the tunnel and `age`, which `mise use -g aqua:FiloSottile/age@1.3.2` installs. If
+`secrets.seal.existingSecret` names a Secret of your own, use its name in place of
+`ehos-openbao-seal`.
+
+```bash
+(unset data f; set +ax -o pipefail; umask 077; f="openbao-seal-trial-$(date +%F).age"; [ ! -e "$f" ] && data=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal -o jsonpath='{.data}') && [[ "$data" == *'"current":'* && "$data" != *'"current":""'* ]] && printf '%s' "$data" | age -p -o "$f")
+```
+
+age asks for a passphrase, and the key goes to it through a pipe. If the file of today is there
+already, or the field `current` of the Secret is missing or empty, the command stops and writes
+nothing. Open the file once, to test the passphrase: `age -d <file> > /dev/null`. Give the file and
+its passphrase to the company, apart from the snapshots. The file does not hold the ids of the keys.
+If `secrets.seal.currentKeyId` or `previousKeyId` is set, write each id down with the file. Then
+upgrade EHOS, and write the recovery kit.
+
+If the server is lost before that, restore into a new installation as above. In place of step 3, put
+the key back from this file. The command first copies the key of the new installation to the Secret
+`ehos-openbao-seal-before-restore`. If that Secret is there already with another key, it changes
+nothing:
+
+```bash
+(unset data old; set +ax -o pipefail; on_trial() { kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system "$@"; }; data=$(age -d <file>.age) && [[ "$data" == *'"current":'* && "$data" != *'"current":""'* ]] && old=$(on_trial get secret ehos-openbao-seal -o jsonpath='{.data}') && [ -n "$old" ] && if [ "$old" = "$data" ]; then echo "The key is in place"; else { printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal-before-restore","namespace":"ehos-system"},"data":%s}' "$old" | on_trial create -f - || [ "$(on_trial get secret ehos-openbao-seal-before-restore -o jsonpath='{.data}')" = "$old" ]; } && printf '{"data":%s}' "$data" | on_trial patch secret ehos-openbao-seal --type merge --patch-file /dev/stdin; fi)
+```
+
+Do not restart OpenBao before the command prints `patched` or `The key is in place`. If it prints
+neither, such as after a lost connection, run it again: it goes on from where it stopped. If it
+still stops, `ehos-openbao-seal-before-restore` can hold a key from an earlier restore. Keep that
+Secret, and write another name in the two places of the command.
+
+If the lost installation had other ids than `ehos-1`, now set the same ids in `secrets.seal` with Helm.
+Do not set them before the Secret holds the keys: an id with no key keeps OpenBao from starting. Then
+restart OpenBao as in step 4. When only the new pod is there, `bao status` says `Sealed false`.
+
+An earlier version of this guide wrote the key to a file `openbao-seal.json` that is not encrypted. To
+restore from it, put `cat openbao-seal.json` in place of `age -d <file>.age`. If the server still runs,
+write a recovery kit now, and do not leave that file on a computer.
+
+#### Make the Secret of the key of OpenBao again
+
+An uninstall keeps the data of OpenBao and the Secret of its key. If the Secret was removed after it,
+the chart refuses to install EHOS again. `restore-keys` works only where EHOS is installed, so make the
+Secret by hand, with the marks by which Helm knows it.
+
+From a recovery kit whose only key of OpenBao is `ehos-1`, as `recovery-kit` printed it:
+
+```bash
+(unset key; set +ax -o pipefail; key=$(age -d <recovery kit>.age | tar -xzOf - ehos-keys.d/openbao-current | base64) && [ -n "$key" ] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":{"current":"%s"}}' "$key" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f -)
+```
+
+If the recovery kit has another id or a previous key, this command is not enough. The Secret then
+needs each key, and the Helm release needs their ids
+([Take a key from the file without ehosctl](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)).
+
+From the key of the pod, which you kept in the Secret `ehos-openbao-seal-by-hand`:
+
+```bash
+(unset data; set +ax -o pipefail; data=$(kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret ehos-openbao-seal-by-hand -o jsonpath='{.data}') && [[ "$data" == *'"current":'* && "$data" != *'"current":""'* ]] && printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-openbao-seal","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":%s}' "$data" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f -)
+```
+
+If the connection is lost before a command prints `created`, run the command again. If it then says
+`AlreadyExists`, the first run made the Secret.
+
+If you kept the file `previous` of the pod in another Secret, add it to the new Secret as the field
+`previous`. Without it, the chart refuses to install while `secrets.seal.previousKeyId` is set.
+
+If EHOS was uninstalled, run `ehosctl install`, then `ehosctl server restore-keys` with the recovery
+kit. That command checks OpenBao, and puts the 2FA key back if its Secret was removed
+too.
+
+### Copy the database of EHOS
+
+The governance database holds the people, the role bindings, the audit record and the deployments of
+the installation. `ehosctl server backup`, in `ehosctl` 0.77.0 and later, writes an encrypted copy of
+it to your computer.
+
+> **A copy covers EHOS's own database only, and no command restores it yet.** It does not hold the
+> databases of the applications, which still have no backup
+> ([#249](https://github.com/EmpoweredHouse/eh-os/issues/249)). To read a copy, a person opens it with
+> `age` and `pg_restore`.
+
+Make a copy before you upgrade EHOS. With the tunnel open:
+
+```bash
+ehosctl server backup --installation trial
+```
+
+The command prints the paths of 2 files in `~/.ehos/trial/backups/`. Move both to another place than
+this computer, apart from the state passphrase and the recovery kit.
+
+The state passphrase opens the copy, unless you give the public key of a person with `--to`. A
+person who has the copy and the passphrase can read the whole database. Keep the passphrase of that
+day as long as you keep the copy: a later passphrase does not open it. For a copy made with `--to`,
+the person keeps the private key instead.
+
+The copy does not hold the 2FA key or the key of OpenBao.
+[The recovery kit](#the-recovery-kit) holds them. The command refuses an EHOS that uses a
+database of your own: copy that one with the means of its provider.
+[Backing up the database of EHOS](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-backup.md)
+in ehos-tools has the rest.
+
+<!-- The old address of this section, which ehosctl 0.79.0 and earlier link. -->
+<a id="back-up-the-key-of-second-factors"></a>
+
+### Back up the 2FA key
+
+A person can protect their account with two-factor authentication (2FA): a code from an
+authenticator app on their phone. EHOS keeps the secret of each authenticator app in the governance
+database, encrypted with a key of its own. So a copy of the
+database alone gives nobody the codes. The key is in the Secret `ehos-governance-second-factor-key`,
+or in the Secret that `governance.secondFactorKey.existingSecret` names.
+
+The recovery kit of the company holds the key ([The recovery kit](#the-recovery-kit)). Keep it apart
+from any copy of the governance database: together they give the secrets of the authenticator apps. The state
+passphrase in the recovery kit also opens the copies that `ehosctl server backup` encrypts with it.
+Write the recovery kit before the first person adds an authenticator app. An upgrade from an EHOS before 0.48.0
+makes the key, so write a recovery kit after it.
+
+If you restore a copy of the governance database, give EHOS the key that it was made with. With the
+tunnel open and `KUBECONFIG=~/.ehos/trial/kubeconfig`, run this at a terminal, with the recovery kit
+that holds that key:
+
+```bash
+ehosctl server restore-keys <recovery kit>.age --installation trial
+```
+
+> **Answer no to the question about the key of OpenBao, unless you also restored its snapshot.** A wrong
+> key seals OpenBao at its next restart. After a no, the command goes on to the 2FA key,
+> and ends with an error because one key is not in place.
+
+If the command says that the ids of the keys of OpenBao differ, it changes neither key. Do not run
+the command that it prints, unless you also restored the snapshot of OpenBao. Put the 2FA key back
+by hand, as
+[Take a key from the file without ehosctl](https://github.com/EmpoweredHouse/ehos-tools/blob/main/packages/ehosctl/docs/commands/server-recovery-kit.md#take-a-key-from-the-file-without-ehosctl)
+says. Then name the new Secret, `ehos-second-factor-key-restored`, in
+`governance.secondFactorKey.existingSecret` with Helm. `ehosctl install` and `upgrade` keep the name.
+
+For the 2FA key, it first asks the governance plane whether its key reads the
+authenticator app that a person added last:
+
+- If the key is right and is not the key of the recovery kit, the command refuses. With the key of the
+  recovery kit, EHOS would refuse the codes of the authenticator apps.
+- If the key is wrong and is the key of the recovery kit, the command changes nothing. The recovery kit
+  is then of another installation, or of another time.
+- If another key is wrong, or nobody has an authenticator app, the command asks you. After your yes, it keeps the key
+  that it replaces in the cluster, writes the key of the recovery kit, and restarts the governance
+  plane. The console does not answer for a short time. The command then checks the key again.
+
+> **An EHOS before 0.50.0 cannot check the key.** The command then says so, asks you, and puts the key
+> of the recovery kit in place. Nothing proves that the key is right until a person signs in with a
+> code from an authenticator app added before.
+
+**If the Secret that the chart made for the key was removed or is empty**, the chart refuses an install
+or an upgrade of the EHOS that runs. EHOS and its keys then stay as they are. A new key would make EHOS
+refuse the codes of the authenticator apps.
+The chart of EHOS 0.51.0 or earlier does not refuse, and makes a new key. So does each chart after an
+uninstall. Do not restart the governance plane: it can have the last copy of the key. Run the same
+command. If the governance plane runs with the key of the recovery kit, the command asks you, writes
+the key and restarts nothing. If it runs with another key that is right, the command refuses, and
+prints a command that puts that key back in the Secret. If you have no recovery kit,
+[make the Secret again](#make-the-secret-of-the-2fa-key-again).
+
+If `governance.secondFactorKey.existingSecret` names a Secret of your own, `restore-keys` does not
+write it. If that Secret does not hold the key of the recovery kit, the command refuses, and prints a
+command that puts it there. For such a Secret, the command does not check whether its present key is
+right. Run the printed command only if codes from the authenticator apps are refused. It needs `age`, runs in bash
+or zsh, and writes no file. Then restart the governance plane:
+
+```bash
+kubectl -n ehos-system rollout restart deployment/ehos-governance
+```
+
+An earlier version of this guide wrote the key to a file that is not encrypted. If a recovery kit holds
+the same key, delete that file. If you restore the database of that key, and the file is your only
+copy, make a Secret from it:
+
+```bash
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create secret generic ehos-second-factor-key-restored --from-file=second-factor-key=<file>
+```
+
+Then name the Secret in `governance.secondFactorKey.existingSecret` with Helm. `ehosctl install` and
+`upgrade` keep the name. When a code from an authenticator app works, write a recovery kit, and delete the file.
+
+**A restore without the key refuses every code from an app.** EHOS starts with a new key, and the
+secrets of the authenticator apps added before can no longer be read. Each person who added an
+authenticator app then needs
+one of their recovery codes. The recovery codes do not depend on the key.
+
+EHOS adds no authenticator app while it runs with another key than the one that wrote the secrets already in
+its database. A person who tries sees "This installation runs with another 2FA key",
+and the governance plane writes an error to its log as it starts. Give EHOS the key from the
+recovery kit, as above. Then the authenticator apps work again, and people can add new ones.
+
+If the key is lost for good, the authenticator apps added before the restore never work again.
+Each of those people removes their authenticator app on their account page, after a sign-in with a recovery code. A person
+who manages people resets the 2FA of the others, as
+[Get a person back in after a lost phone](#get-a-person-back-in-after-a-lost-phone) says. When no
+authenticator app from before the restore is left, people can add new ones.
+
+<!-- The old address of this section. -->
+<a id="make-the-secret-of-the-key-of-second-factors-again"></a>
+
+#### Make the Secret of the 2FA key again
+
+Use this when EHOS runs, the chart refuses because the Secret holds no key, and you have no recovery
+kit. The commands are for the installation `trial`, and need the tunnel. Run them in one terminal, in
+bash or zsh. They write no key to a file or to the terminal.
+
+First look at the Secret. This shows the names and the sizes of its fields:
+
+```bash
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system describe secret ehos-governance-second-factor-key
+```
+
+- If there is no such Secret, go on.
+- If the only field with bytes has another name, it can be the key. Give it the right name, then run
+  the install or the upgrade again:
+
+  ```bash
+  kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system patch secret ehos-governance-second-factor-key --type json -p '[{"op":"move","from":"/data/<field>","path":"/data/second-factor-key"}]'
+  ```
+
+- If no field has bytes, remove the Secret:
+
+  ```bash
+  kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system delete secret ehos-governance-second-factor-key
+  ```
+
+This defines a command that makes the Secret from a key, with the marks by which Helm knows it. It
+does not write over a Secret: it ends with `AlreadyExists`.
+
+```bash
+make_key_secret() ( unset key; set +ax; key=$(tr -d '\n'); [ ${#key} -eq 60 ] || { echo "No key" >&2; exit 1; }; printf '{"apiVersion":"v1","kind":"Secret","metadata":{"name":"ehos-governance-second-factor-key","namespace":"ehos-system","labels":{"app.kubernetes.io/managed-by":"Helm"},"annotations":{"meta.helm.sh/release-name":"ehos","meta.helm.sh/release-namespace":"ehos-system","helm.sh/resource-policy":"keep"}},"data":{"second-factor-key":"%s"}}' "$key" | kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system create -f - )
+```
+
+Take the key from the first of these places that has it. `No key` means that a place does not have it.
+
+1. The governance plane, if it runs. Each authenticator app that works now then keeps working:
+
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system exec deployment/ehos-governance --container governance -- printenv SECOND_FACTOR_KEY | tr -d '\n' | base64 | make_key_secret
+   ```
+
+2. A Secret in which `ehosctl` or a person kept a copy. The first command lists the names:
+
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secrets -o name | grep second-factor
+   ```
+
+   ```bash
+   kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system get secret <name> -o jsonpath='{.data.second-factor-key}' | make_key_secret
+   ```
+
+3. A revision of Helm, the last one first. The first command lists the numbers:
+
+   ```bash
+   helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system history ehos
+   ```
+
+   ```bash
+   helm --kubeconfig ~/.ehos/trial/kubeconfig --kube-context ehos-trial -n ehos-system get manifest ehos --revision <number> | awk '$1 == "second-factor-key:" {print $2}' | make_key_secret
+   ```
+
+When a command prints `created`, run the install or the upgrade again. If the key is not from the
+governance plane, restart the governance plane:
+
+```bash
+kubectl --kubeconfig ~/.ehos/trial/kubeconfig --context ehos-trial -n ehos-system rollout restart deployment/ehos-governance
+```
+
+Then make sure that a code from an authenticator app added before works, and write a recovery kit. If the code does
+not work, the copy is of another time. Remove the Secret that you made, and take the next copy.
+
+> **A new key ends every authenticator app that people added before, and nothing undoes it.** Make one only if
+> none of these places has the old key. Look also for the file that an earlier version of this guide
+> wrote. Each person with an authenticator app then needs a recovery code or a passkey to sign in. Nobody
+> can add an authenticator app until each old one is removed.
+
+This makes the Secret with a new key:
+
+```bash
+openssl rand -base64 32 | tr -d '\n' | base64 | make_key_secret
+```
+
+Run the install or the upgrade again, restart the governance plane with the command above, and write a
+recovery kit.
+
+### Get a person back in after a lost phone
+
+A person who lost the phone with their authenticator app, and their recovery codes, cannot sign
+in. In most cases a people manager helps them on the console's **People** page: they reset the
+two-factor authentication (2FA) of the person. A people manager cannot do it for an administrator of the platform, nor for
+themselves. If no other administrator of the platform can help, run the command below on the
+server. It also helps a person who forgot their password where the installation sends no email.
+
+Make sure first that the request comes from the person. Then, with the tunnel open and
+`KUBECONFIG=~/.ehos/trial/kubeconfig`:
+
+```bash
+kubectl -n ehos-system exec deployment/ehos-governance --container governance -- bin/ehos eval 'Ehos.Release.reset_second_factor("you@example.com")'
+```
+
+The command removes the passkeys, the authenticator apps and the recovery codes of the person. It ends their
+sessions and their terminals. It mails no link and no code. It prints two things:
+
+- A link that sets a new password and signs the person in, one time, within 60 minutes. For a
+  person who has not joined yet, it is an invitation link instead.
+- A code of 10 letters and digits, which works one time, for 60 minutes. The person enters it
+  when they set up 2FA again, in place of the link that EHOS would mail.
+
+Give both to the person alone, as for an invitation link: whoever has them can take the account.
+The old password of the person no longer signs them in. If the link or the code expires, run the
+command again.
+
+The command runs apart from the governance plane, so a console page that the person still has open
+stays open until the end that its sign-in would have had
+([#2860](https://github.com/EmpoweredHouse/eh-os/issues/2860)). If someone else may hold the
+phone, restart the governance plane after the command. Each open page then signs in again, and
+fails:
+
+```bash
+kubectl -n ehos-system rollout restart deployment/ehos-governance
+```
+
+EHOS records the change as made on the server, and tells the person at their next
+sign-in, or by email where the installation sends it.
+
 ### Rotate the key of OpenBao
 
 > **`ehosctl` cannot rotate the key of OpenBao yet.** Do not rotate it with Helm by hand. The chart
 > takes a new key and its id through `secrets.seal`: `currentKeyId`, and `previousKeyId` for the
-> key before it. `ehosctl install` and `upgrade` do not keep these values. The next `install` or
-> `upgrade` sets `currentKeyId` back to `ehos-1`, while the Secret holds the new key. OpenBao can
-> then fail to unseal, with every secret in it.
+> key before it. OpenBao finds a key by its id. With an id that has no key, OpenBao does not start.
+> With a wrong key, it stays sealed, with every secret in it.
+
+If the key of an installation was changed by hand already, use `ehosctl` 0.76.0 or later there.
+`ehosctl install` and `upgrade` then keep `existingSecret`, `currentKeyId` and `previousKeyId` of
+`secrets.seal`. If the last change of the key failed, they refuse and change nothing. An earlier
+`ehosctl` sets `currentKeyId` back to `ehos-1`, while the Secret holds the new key, and OpenBao can
+then fail to unseal. Write a new recovery kit after the change
+([The recovery kit](#the-recovery-kit)): it holds the new key, and the previous one while the Secret has it.
 
 Until `ehosctl` can rotate the key, know what the current key opens:
 
 - **Every snapshot made with it.** A snapshot made before a rotation stays readable with the key
   that sealed it. A person who holds that key and a snapshot reads every secret in the snapshot.
 - **The data in the cluster.** Each person with the `kubeconfig` of the cluster reads the key from
-  the Secret `ehos-openbao-seal`
-  ([Backing up and restoring OpenBao](#backing-up-and-restoring-openbao)).
+  the Secret `ehos-openbao-seal`.
+- **The recovery kit.** A person who opens its file reads the key.
+- **The keys that `restore-keys` replaced.** They stay in Secrets of `ehos-system` whose names hold
+  `-replaced-` or end in `-before-restore`. A copy that you made by hand stays in
+  `ehos-openbao-seal-by-hand`. Such a Secret can hold the last copy of the right key.
+  First make sure that OpenBao is unsealed after a restart, and that a code from an authenticator app added before
+  works. Then remove the Secret, if no snapshot or copy of the database that you keep needs its key.
 - **A copy of the disk.** The key, the encryption key of k3s and the data of OpenBao are on the one
   disk of the server. A person who may copy the disk in the cloud account reads every secret.
 
 So, when a person who knew the key leaves:
 
-1. Keep the snapshots and the backup of the key where that person cannot reach them.
+1. Keep the snapshots and the recovery kit where that person cannot reach them.
 2. Remove their cloud role and their access to the cluster
    ([Share an installation](#share-an-installation-with-another-installation-administrator)).
 
@@ -2503,12 +3593,15 @@ it was making, which the console then shows. If even that is lost, every resourc
 | `The cluster does not answer through the tunnel` | The tunnel closed | `ehosctl server tunnel`, with `EHOS_STATE_PASSPHRASE` as in step 2 |
 | `Permission denied (publickey)` from `ehosctl server tunnel` | The tunnel tried `~/.ssh/ehos_oci`, and `up` put another key on the server | `ehosctl server tunnel --ssh-key <the key up was given>` |
 | `403` or `rate limit` from `mise use -g github:EmpoweredHouse/ehos-tools` | GitHub limits requests without a token from one address | `MISE_GITHUB_TOKEN` set to any GitHub token, on the same command |
-| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | EHOS's releases are private | `GITHUB_TOKEN` set to a fine-grained token with read-only *Contents* on eh-os, on the same command. `gh auth token` works too, but it can also write to every repository you can |
+| `GitHub refused the request because the limit of requests is reached` from a command that reads EHOS's releases | GitHub limits the requests without a token from one address | `GITHUB_TOKEN` set to a fine-grained token with read-only access to public repositories, on the same command |
+| `GitHub does not show EHOS's releases without a token` from a command that reads EHOS's releases, such as `server up`, `install`, `upgrade` or `versions` | GitHub refused a request without a token | `GITHUB_TOKEN` set to a fine-grained token with read-only access to public repositories, on the same command. `gh auth token` works too, but it can also write to every repository you can |
+| `The installation … uses other keys than its last recovery kit holds` from `server status`, `install` or `upgrade` | The key of OpenBao or the 2FA key changed after the last recovery kit | Do not restart OpenBao or EHOS before you know why. If the change is right, write a new recovery kit. If not, put the key back with `ehosctl server restore-keys` ([The recovery kit](#the-recovery-kit)) |
+| `No recovery kit of the installation … is recorded` from the same commands | Nobody wrote one, or `ehosctl` could not record it | `ehosctl server recovery-kit` ([The recovery kit](#the-recovery-kit)) |
 | `… is not installed, or not at the version EHOS pins` | A tool `ehosctl` runs is missing | `ehosctl doctor` names it and the `mise install` that adds it |
 | A connection to the console fails, or its certificate is not EHOS's | EHOS's console is restarting, or stopped: nothing else answers for its address | Wait a minute; `kubectl -n ehos-system get pods` |
 | `production has no resource bound for a postgres database` | Step 5 not finished | Classify `shared` and bind it |
 | A deployment waits at `Granting` or `EnvironmentNotReady` | Its pods cannot pull yet, or the environment lacks the pull credential | `kubectl -n ehos-system get ehosdeploy -o yaml` names the reason |
-| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server: `ehosctl server up --ocpus 2 --memory-gb 12` on Oracle, since `up` keeps the memory it was given (D-138) |
+| A deployment waits at `GrantsUnschedulable`, or its removal at `ReclaimUnschedulable` | No node has the CPU or memory its Job asks for; EHOS's own pods take most of a one-CPU server (#892) | A bigger server, with at least the CPUs and memory of [the smallest server](#1--make-the-server). On Oracle, `ehosctl server up --ocpus 2 --memory-gb 12` gives the default size. Name both: `up` keeps the memory it was given (D-138). If the server already has that, give it more than it has now, or remove ephemeral environments |
 | `install` refuses: Traefik's release *still has cluster-wide rights*, or Traefik's service account *may list the Secrets of every namespace* or *may read the Secrets in ehos-system* | Traefik could read the cluster's Secrets, EHOS's signing keys among them: an upgrade of its release failed, or a binding made outside it grants them ([D-117](adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), ehos-tools#429) | `helm history traefik -n ehos-ingress` says why the upgrade failed. A binding outside the release is not named: it is a ClusterRoleBinding, or a RoleBinding in `ehos-system`, whose subjects are `ehos-ingress`'s `traefik` or a group it is in (`system:serviceaccounts`, `system:serviceaccounts:ehos-ingress`, `system:authenticated`); `kubectl get clusterrolebinding -o wide` and `kubectl -n ehos-system get rolebinding -o wide` list them. Remove that one; the RoleBindings in `ehos-ingress` and `ehos-addresses` are Traefik's own, which it needs |
 | `This machine's network answers DNS itself` from `install`, or `The name server … gave no answer to check: it answered servfail` for each name server of the zone | The network of your machine can answer each question to a name server with its own resolver. The name servers can also fail to serve the zone | `dig example.com @198.51.100.53`: an answer shows that the network answers DNS, since no DNS server runs at that address. Then run `install` from another network, such as the hotspot of a phone |
 | *You cannot sign in to this application* | No role of the application is bound to you | Step 7 |
@@ -2551,8 +3644,12 @@ Each is an issue, and none of it is needed for a trial:
 - **A move from public certificates to another host**, or back to sslip.io: `install` moves an
   installation only from its own CA ([Move an installation to public
   certificates](#move-an-installation-to-public-certificates)).
-- **Backups** of the databases to object storage (#249), and of OpenBao's snapshots, which are taken
-  by hand above.
+- **Backups** of the applications' databases that EHOS runs on its server (#249), and of OpenBao's
+  snapshots, which are taken by hand above. For EHOS's own database, a person makes
+  [an encrypted copy](#copy-the-database-of-ehos) with `ehosctl server backup`. Nothing makes that
+  copy on a schedule, and no command restores it yet. A [database outside the
+  installation](#use-a-database-outside-the-installation) gets its backups from its provider, as
+  you set them.
 - **Shared state**: only the workstation that ran `up` can change the server (#251).
 - **`ehosctl` on Windows**: it has no Windows build.
 - **Staying up on Oracle's free tier**: an idle instance can be reclaimed (#252).

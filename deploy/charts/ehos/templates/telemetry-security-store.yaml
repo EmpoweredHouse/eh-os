@@ -1,0 +1,57 @@
+{{- /*
+The security store (D-244): a third VictoriaLogs, which keeps tenant 3 alone, the security tenant:
+the ingress controller's access log and the lines of the cluster's own components. A stranger
+decides how much the access log writes, so the security lines have a store and a limit of their
+own, apart from EHOS's own lines and the applications'. It drops its oldest days by the size of
+its own data, `maxSize`, and by its age. It always keeps its last two days, so within them only
+`minFreeDiskSpace` bounds it: below that much free disk it takes no new line. The rest is the other stores': the proxy alone reaches
+it, its administrative paths take the key in the stores' Secret, and it reaches nothing.
+*/ -}}
+{{- if and (include "ehos.telemetryEnabled" .) .Values.telemetry.store.enabled }}
+{{- $security := required "telemetry.store.security is required (`helm upgrade --reuse-values` from a release before D-244 leaves it unset: pass the chart's values)" .Values.telemetry.store.security -}}
+{{- $image := include "ehos.pinnedImage" (dict "name" "telemetry.store.imageName" "image" .Values.telemetry.store.imageName) -}}
+{{- $bytes := include "ehos.telemetryStoreBytes" (dict "name" "telemetry.store.security.maxSize" "value" $security.maxSize) -}}
+{{- $retention := include "ehos.telemetryStoreRetention" (dict "name" "telemetry.store.security.retention" "value" $security.retention) -}}
+{{- $minFree := include "ehos.telemetryStoreBytes" (dict "name" "telemetry.store.security.minFreeDiskSpace" "value" $security.minFreeDiskSpace) -}}
+{{- /* The store counts the free space of its volume's filesystem. k3s's own storage class makes a
+volume a directory on the node's disk; another usually gives it a disk of its own, which never has
+the floor free unless the size leaves room for it: the store would take no line. The cluster says
+which class the volume has, written in its claim, or will get, the newest of the defaults where none
+is named, and what makes its volumes. Rendered without a cluster, the class is known by its name
+alone. The size judged is the one set, which this upgrade gives the claim: the claim's present
+capacity would refuse the upgrade that makes a small volume larger. */ -}}
+{{- $claim := lookup "v1" "PersistentVolumeClaim" (include "ehos.namespace" .) (include "ehos.telemetrySecurityStore" .) | default dict -}}
+{{- $className := toString (get ($claim.spec | default dict) "storageClassName" | default $security.storageClass | default "") -}}
+{{- $class := dict -}}
+{{- range ((lookup "storage.k8s.io/v1" "StorageClass" "" "").items | default list) -}}
+{{- if $className -}}
+{{- if eq .metadata.name $className -}}{{- $class = . -}}{{- end -}}
+{{- else if eq (toString (get (.metadata.annotations | default dict) "storageclass.kubernetes.io/is-default-class")) "true" -}}
+{{- if or (not $class) (gt (toString .metadata.creationTimestamp) (toString $class.metadata.creationTimestamp)) -}}{{- $class = . -}}{{- end -}}
+{{- end -}}
+{{- end -}}
+{{- $onNodeDisk := has $className (list "" "local-path") -}}
+{{- if $class -}}
+{{- $className = $class.metadata.name -}}
+{{- $onNodeDisk = eq (toString $class.provisioner) "rancher.io/local-path" -}}
+{{- end -}}
+{{- $volume := include "ehos.telemetryVolumeBytes" $security.storageSize -}}
+{{- if and $volume (not $onNodeDisk) -}}
+{{- if ge (add (atoi $minFree) (atoi $bytes)) (atoi $volume) -}}
+{{- fail (printf "telemetry.store.security.minFreeDiskSpace and maxSize must be less than telemetry.store.security.storageSize, %s, together, on the storage class %s: it can give the volume a disk of its own, which would never have that much free, and the store would take no line. Raise storageSize, or lower minFreeDiskSpace only if the volume does not share the node's disk" (toString $security.storageSize) $className) -}}
+{{- end -}}
+{{- end -}}
+{{ include "ehos.telemetryStoreObjects" (dict
+  "context" .
+  "name" (include "ehos.telemetrySecurityStore" .)
+  "component" "telemetry-security-store"
+  "image" $image
+  "retention" $retention
+  "maxBytes" $bytes
+  "maxSizeName" "telemetry.store.security.maxSize"
+  "storageSize" $security.storageSize
+  "storageSizeName" "telemetry.store.security.storageSize"
+  "storageClass" $security.storageClass
+  "resources" $security.resources
+  "minFreeBytes" $minFree) }}
+{{- end }}

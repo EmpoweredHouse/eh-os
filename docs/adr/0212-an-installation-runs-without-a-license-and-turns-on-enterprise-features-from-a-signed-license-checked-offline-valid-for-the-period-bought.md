@@ -7,9 +7,33 @@ consulted: [D-20, D-211, D-213, D-31, D-33, D-64, D-93, D-125, D-132, D-203, "RF
 
 # D-212 · An installation runs without a license, and turns on Enterprise features from a signed license checked offline, valid for the period bought
 
+*Amended by [D-270](0270-the-console-tells-an-administrator-of-a-newer-ehos-from-the-license-server-s-answer-to-a-report-and-the-installation-reads-no-other-source.md) (accepted, 31 December 2026, not built yet):* the
+answer to a report also names the newest release of EHOS, which the console shows to an
+administrator. The report does not change.
+
+*Amended by [D-269](0269-an-enterprise-license-turns-on-all-enterprise-features-by-default-and-the-license-server-signs-each-new-one-into-it-at-the-next-answer.md) (accepted, 30 December 2026, not built yet):* an EE license is for
+all Enterprise features by default, and one with chosen features is the exception. The license
+server signs the names of every entry of the list of features into a license for all features at
+each answer, so a company gets a feature that EHOS adds with no new license. An installation
+still reads each name in `features` as a string; the claims do not change. It keeps a license
+signed again with every claim of the new token, and refuses one from an answer that names fewer
+features. A
+license that allows no report names the features of the day it was signed.
+
+*Amended by [D-265](0265-who-administers-ehos-day-to-day-decides-what-is-a-service-a-community-feature-stays-as-released-and-a-contribution-is-licensed-to-empoweredhouse-alone.md) (27 December 2026):* a feature in a release of
+CE stays in CE as it was released, a new capability of it may be in EE, and a feature may leave all
+editions for a technical or security reason.
+
 *Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (accepted, 22 December 2026, not built yet):* it draws the line for
 multi-factor authentication. A person's own second factor is in CE. The requirement that everyone
 has one is the EE feature `required_second_factor`, and it stays in force after a lapse.
+
+*Amended by [D-257](0257-a-person-adds-a-second-factor-of-their-own-in-every-edition-and-an-enterprise-license-lets-an-administrator-require-one.md) (28 December 2026, the user's decision on [#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):* after a lapse,
+`required_second_factor` keeps the people it covered at the lapse and covers nobody who joins later,
+and a date not reached by then does not start. The rule for a lapse below holds for each person: no
+restriction that held for a person stops. A restriction that would grow to people who join later is
+"something new", and waits for a license, as a new grant does. A feature's own record says whether
+its restriction grows after a lapse.
 
 *Amended by [D-236](0236-community-licenses-are-signed-online-with-a-secret-of-the-license-server-and-enterprise-licenses-offline-with-a-key-the-founders-keep.md) (accepted, 16 December 2026, not built yet):* each license is signed
 by the key of its edition, except a CE license whose `report` is `none`, which needs the EE key. A
@@ -262,6 +286,11 @@ No application stops running or deploying, and the console says that the EE lice
 feature's own record applies this rule to it, for example whether a person the company's identity
 provider never signed in before may sign in after a lapse.
 
+*Amended on 28 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):* a
+restriction keeps holding for whom it held at the lapse; whether it also reaches people who come
+after the lapse is the feature's own record's call. D-257's required second factor does not reach
+them.
+
 ### The license
 
 - A license is a JWT ([RFC 7519](https://www.rfc-editor.org/rfc/rfc7519)) signed with Ed25519
@@ -436,7 +465,9 @@ from two places. *Amended on 21 December 2026 ([#2741](https://github.com/Empowe
   registration, not per person or company (D-251). The server publishes what it keeps,
   why and for how long on the registration page, before anyone registers. It keeps only an
   installation's latest list of features in use, since that list says which controls a company
-  has, and the SHA-256 of the body of its last report (D-236). An Enterprise request's contact is
+  has, and the SHA-256 of the body of its last report (D-236). *Amended on 27 December 2026
+  ([#2622](https://github.com/EmpoweredHouse/eh-os/issues/2622)):* of the last report the server also
+  keeps when it came, the license and the version it named, its counts and the flags staff see. An Enterprise request's contact is
   kept with the registration, and no report carries it. *Amended on 22 December 2026 ([#2767](https://github.com/EmpoweredHouse/eh-os/issues/2767)):*
   an Enterprise request keeps no contact (D-251).
 - Only an issuer of EmpoweredHouse erases a registration, on a request from the email on record or

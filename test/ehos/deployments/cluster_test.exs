@@ -231,6 +231,19 @@ defmodule Ehos.Deployments.ClusterTest do
     refute Map.has_key?(Cluster.spec(deployment(), @id), "people")
     reading = put_in(deployment().runtime.people, :read)
     assert Cluster.spec(reading, @id)["people"] == "read"
+    refute Map.has_key?(Cluster.spec(reading, @id), "peopleAccess")
+  end
+
+  @tag evidence: "D-259"
+  test "the spec has peopleAccess, beside people, only when the needs ask in parts" do
+    for {asked, access} <- [
+          {%EhosYaml.People{list: :application}, %{"list" => "application"}},
+          {%EhosYaml.People{list: :company, capabilities: :check},
+           %{"list" => "company", "capabilities" => "check"}}
+        ] do
+      spec = Cluster.spec(put_in(deployment().runtime.people, asked), @id)
+      assert {spec["people"], spec["peopleAccess"]} == {"read", access}
+    end
   end
 
   @tag evidence: "D-143"

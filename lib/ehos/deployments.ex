@@ -31,6 +31,7 @@ defmodule Ehos.Deployments do
       Ehos.Installation,
       Ehos.Landscape,
       Ehos.Mailer,
+      Ehos.People,
       Ehos.Principals,
       Ehos.RateLimit,
       Ehos.Repo,
@@ -102,6 +103,20 @@ defmodule Ehos.Deployments do
           binding: {:bound, String.t()} | {:refused, String.t()}
         }
 
+  @typedoc """
+  What a deployment asks of the people (D-81, D-259), against the deployments in force there:
+
+  - `list` and `capabilities`, the two parts, as `Ehos.People.Parts.to_map/1` gives them;
+  - `added`, which of them are wider than each deployment in force there asks;
+  - `adds`, whether the deployment asks for more than they do.
+  """
+  @type people_asked :: %{
+          required(:list) => :company | :application,
+          required(:capabilities) => :check | nil,
+          required(:added) => [:list | :capabilities],
+          required(:adds) => boolean()
+        }
+
   @typedoc "The assistant document a preview reads, as bytes or as a build kept it (D-214)."
   @type preview_opts :: [assistant: binary() | nil, assistant_document_id: Ecto.UUID.t() | nil]
 
@@ -137,11 +152,10 @@ defmodule Ehos.Deployments do
   - `sign_in_names`, the other applications the manifest's `sign_in` names, sorted, or nil when
     it declares none (D-70): `Ehos.Review.preview/4` says what each is to the deployments in force
     and to their agreements;
-  - `people`, what the deployment changes of reading the people against the deployments in force
-    there: `%{adds: true}` when it asks and none of them does, `%{adds: false}` when it asks as
-    they do, `%{removes: true}` when it does not ask and one of them does, and nil when neither.
-    The authority digest does not show it, so it is said here; the reading itself waits for a
-    people manager (D-81);
+  - `people`, what the deployment asks of the people against the deployments in force there
+    (`t:people_asked/0`), `%{removes: true}` alone when it asks nothing and one of them does, and
+    nil when neither does. The authority digest does not show it, so it is said here; what is
+    asked waits for a people manager (D-81);
   - `mail`, the mail the manifest asks to send, nil when it asks none: its level and the domains
     where it receives the answers, sorted (D-140); `Ehos.Review.preview/4` adds what the
     deployments in force there ask;
@@ -173,7 +187,7 @@ defmodule Ehos.Deployments do
           needs: [need()],
           egress: [%{host: String.t(), port: 1..65_535, mail_relay: boolean()}],
           sign_in_names: [String.t()] | nil,
-          people: %{adds: boolean()} | %{removes: true} | nil,
+          people: people_asked() | %{removes: true} | nil,
           mail: %{level: :internal | :external, reply_domains: [String.t()]} | nil,
           compute: %{cpu: String.t() | nil, memory: String.t() | nil} | nil,
           services: [String.t()],

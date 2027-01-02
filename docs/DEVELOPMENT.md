@@ -10,7 +10,7 @@ Every workflow is a Mix alias or a `mix ehos.*` task. There is no Makefile and n
 
 Install [Docker](https://docs.docker.com/get-started/get-docker/) (Docker Desktop, OrbStack or
 Colima) and [asdf](https://asdf-vm.com/guide/getting-started.html), add the asdf plugins listed in
-the [README](../README.md#develop-ehos), then:
+the [README](../README.md#develop-empowered-house-os), then:
 
 ```bash
 asdf install
@@ -19,7 +19,8 @@ mix setup
 
 `mix setup` checks the machine (`mix ehos.doctor`), installs the Helm plugin the chart tests need
 (`mix ehos.chart.setup`), starts PostgreSQL from `docker-compose.yml` on port 5434, and prepares
-the database and assets.
+the database and assets. Other computers on your network cannot reach the port, unless you use Linux
+with a Docker Engine older than 28.
 
 The console's design system, `ehos_design`, comes from
 [ehos-tools](https://github.com/EmpoweredHouse/ehos-tools)
@@ -42,7 +43,7 @@ For almost all work: the governance plane runs from source with live reload, aga
 PostgreSQL.
 
 ```bash
-docker compose up --detach --wait    # if it is not running
+docker compose up --detach --wait    # also once if `docker compose ps` does not show 127.0.0.1:5434
 mix phx.server                       # http://localhost:4000
 mix run -e 'Ehos.Release.invite("you@example.com")'   # the first administrator (D-37), and
                                      # a link that signs you in once (D-35); pass the server's
@@ -74,6 +75,17 @@ eh-os takes that project in `:dev` and `:test` only. You run each task from the 
 checkout, and a release does not contain the tasks. `mix check` also runs the gate of the tools:
 their compile, tests, credo, sobelow and dialyzer. To run their tests alone, run `mix test` in
 `tools/ehos_dev`.
+
+To read what the modules in `lib/` do, build the code's reference and open it in a browser:
+
+```bash
+mix docs --open
+```
+
+ExDoc makes the pages from the `@moduledoc`, `@doc` and `@spec` of the code, and writes them to
+`doc/`, which git ignores. The sidebar groups the modules by their directory. EHOS does not publish
+the reference. `mix check` builds it too, and finds some names in the docs that are out of date:
+[CONTRIBUTING.md](../CONTRIBUTING.md#code) says which.
 
 The operator can run the same way, against the local cluster below:
 
@@ -121,17 +133,21 @@ the cluster ([D-45](adr/0045-local-cluster-serves-ehos-over-tls.md)).
 
 What it does, in order:
 
-1. Creates the k3d cluster described by `deploy/k3d/ehos.yaml`: one k3s server pinned to
-   `rancher/k3s:v1.37.1-k3s1`, without k3s's bundled Traefik, port 443 published on `127.0.0.1`
-   for the Traefik the installer installs, and a registry on port 5111, also on `127.0.0.1`.
-   Only this machine reaches them. A cluster made before port 443 moved to `127.0.0.1` still
-   publishes it on every address: run `mix ehos.cluster down`, then `mix ehos.cluster up`, to
-   move it.
-   It checks both ports are free at `127.0.0.1` first: a program that listens on 443 or 5111 at
-   another address does not stop the cluster. If k3d finds a port taken while it starts the cluster,
-   it removes what it made. `up` then makes the cluster again after 10 seconds, at most 2 more
-   times. If k3d cannot remove what it made, `up` stops. An existing cluster is kept; one that
-   runs k3s's Traefik is refused (below).
+1. Creates the k3d cluster `ehos` with `ehos_platform`, the code that also makes the cluster of
+   `ehosctl local`. It has one k3s server on the k3s that `ehos_platform` pins, without k3s's
+   bundled Traefik. Port 443 is for the Traefik the installer installs, and the registry is on
+   port 5111. The Kubernetes API is on a port that k3d chooses. All of them are published on
+   `127.0.0.1`, so only this machine reaches them. On Linux with a Docker Engine older than 28,
+   other computers on the same network can still reach them. `up` writes the k3d configuration to
+   `_build/k3d/ehos.yaml`; a change to that file has no effect.
+   `up` checks that both ports are free at `127.0.0.1` first: a program that listens on 443 or
+   5111 at another address does not stop the cluster. If k3d finds a port taken while it starts
+   the cluster, it removes what it made. `up` then makes the cluster again, at most 2 more times.
+   If k3d cannot remove what it made, `up` stops. An existing cluster is kept; one that runs
+   k3s's Traefik is refused (below).
+   `mix ehos.cluster up --k3s v1.36.4-k3s1` makes the cluster on another k3s, as the cluster
+   tests of the oldest Kubernetes do. `deploy` and a plain `up` refuse a cluster on an older
+   k3s than `ehos_platform` pins. To deploy to it, run `up --k3s` again with the same k3s.
 2. Installs the CloudNativePG operator, a prerequisite release
    ([D-30](adr/0030-distribution-chart-waits-and-encrypts.md)), pulled by the digest of its chart.
    A prerequisite already installed at its pinned version, with the same values, is left as it is.
@@ -189,10 +205,15 @@ in the cluster gets the same file as a ConfigMap and names it to `ehos_contract_
 A cluster created before D-45 keeps its port 8080: run `mix ehos.cluster down` once, then `up`.
 One created before EHOS installed its own Traefik runs k3s's, which `up` and `deploy` refuse: run
 `mix ehos.cluster down` once, then `up` ([#762](https://github.com/EmpoweredHouse/eh-os/issues/762)).
-One created on an older k3s than `deploy/k3d/ehos.yaml` pins keeps it, since k3d cannot move a
+One created on an older k3s than `ehos_platform` pins keeps it, since k3d cannot move a
 cluster to another image, and `deploy` refuses it: run `mix ehos.cluster down` once, then `up`. On
 Kubernetes 1.36 a policy made again refused every new environment's pods until the API server
 restarted ([D-148](adr/0148-ehos-runs-on-kubernetes-1-37-a-new-server-gets-it-from-the-modules-and-the-servers-made-before-are-moved-by-hand-once.md)).
+One created before its Kubernetes API was kept to `127.0.0.1` offers that API on every address
+of this machine. `up`, `deploy` and `start` warn about it and go on: `The cluster ehos was made
+with an earlier definition`. Run `mix ehos.cluster down` once, then `up`, to make it again. This
+deletes what the cluster holds
+([#2886](https://github.com/EmpoweredHouse/eh-os/issues/2886)).
 One created before D-62 keeps its CA in `ehos-system` until `mix ehos.cluster up` runs once, which
 makes a new CA in cert-manager's namespace, removes the old one, and has the console's certificate
 issued again: trust the new `_build/k3d/ca.crt` in place of the old.
@@ -204,11 +225,23 @@ with a credential you create once, in `ehos-system`, under the name `mix ehos.cl
 looks for; the next deploy mounts it into the operator as a file, which copies it into every
 environment's namespace as `ehos-pull`
 ([D-55](adr/0055-operator-realises-environments-and-deployments.md)). Use a token that may read
-packages and nothing else, such as a classic personal access token with `read:packages` only:
+packages and nothing else, such as a classic personal access token with `read:packages` only.
+
+1. Replace `<your GitHub user>` in this command.
+2. Paste the command. If `GitHub token:` does not show, press Enter.
+3. When `GitHub token:` shows, paste the token, then press Enter. The terminal does not show the
+   token.
 
 ```bash
-kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --docker-server=ghcr.io --docker-username=<your GitHub user> --docker-password=<a token with read:packages>
+(unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] &&
+  printf '%s:%s' '<your GitHub user>' "$v" | base64 | tr -d '\n' |
+  sed 's/.*/{"auths":{"ghcr.io":{"auth":"&"}}}/' |
+  kubectl --context k3d-ehos -n ehos-system create secret docker-registry ehos-pull-credential --from-file=.dockerconfigjson=/dev/stdin)
 ```
+
+`kubectl` then prints `secret/ehos-pull-credential created`. If `kubectl` prints nothing, the token was
+empty: run the command again. The shell does not keep the token in its history. `kubectl` reads it
+from standard input, so other users of the computer do not see it in the list of processes.
 
 Then run `mix ehos.cluster deploy`. Deleting the Secret and deploying again takes the credential
 out of every environment. A cluster made with `up --from-release` has it already.
@@ -281,8 +314,8 @@ developer installs, as two new people in terminals of their own: each signs in w
 and their password, the test playing the browser over HTTP from the address an `xdg-open` of its
 own is handed; one deploys `ehos-ledger` and records an entry in it; the other, an auditor of
 ledger, is refused the same call by ledger, its record compared with the one the same call through
-the API leaves, and refused the installation's reading, compared with the console's; then
-`ehosctl verify` runs on ehos-ledger's checkout. It needs, besides the pull credential:
+the API leaves, and refused the installation's reading, compared with the console's. It needs,
+besides the pull credential:
 
 - the `ehosctl` release, which the tests download from ehos-tools for this machine and check
   against `SHA256SUMS` and the SHA-256 `Ehos.Dev.Ehosctl` pins for it. It is kept in
@@ -291,9 +324,6 @@ the API leaves, and refused the installation's reading, compared with the consol
   does; or
   `EHOSCTL_TEST_BINARY`, a binary of your own to run instead, such as one built in ehos-tools'
   `packages/ehosctl` with `MIX_ENV=prod BURRITO_TARGET=macos_arm64 mix release`;
-- `EHOS_LEDGER_CHECKOUT`, a checkout of `ehos-ledger` of its own, since `verify` builds and tests it
-  there: its dependencies fetched, mise with the Erlang and Elixir its `.tool-versions` names, and
-  PostgreSQL for its tests on `localhost:5432` as `postgres:postgres`;
 - `ehos.localhost` and `ledger.production.ehos.localhost` resolving to `127.0.0.1` on this machine,
   since the binary connects to them by name.
 
@@ -310,7 +340,7 @@ the landscape, and that it raises no violation of the content security policy, a
 in a browser.
 
 D-161's tests of `ehosctl`'s `--no-role-bindings` run the same released `ehosctl`, with the same
-needs except ehos-ledger's checkout. A new developer registers a build of `ehos-ledger` that asks
+needs. A new developer registers a build of `ehos-ledger` that asks
 to read the people, and makes previews of `ledger` from the environment template `role-entries`,
 which holds a role entry for a new colleague and the standing people agreement.
 `test/cluster/template_entries_test.exs`, in the core, makes one with
@@ -326,16 +356,8 @@ or runs, or has the label `cluster-full`. It never runs on a push to `main`
 [D-200](adr/0200-ci-runs-a-job-only-where-its-result-is-read-and-a-cluster-shard-repeats-less-of-its-setup.md)).
 It runs `mix ehos.cluster up --from-release newest`, then
 `mix test --only cluster --timeout 600000`, then `mix ehos.cluster down --yes`. Before them it
-fetches EHOS's own dependencies and the ehosctl release. In the full tier it also gets
-`ehos-ledger`, which is private. A job of its own, `ehos-ledger`, checks it out with a token that
-the workflow `.github/workflows/ci-token.yml` makes on `main` with the `ehos-tools-ci` GitHub App,
-and hands the checkout to the full shard as an artifact for 1 day. The token can read only
-`ehos-ledger`, for 1 hour. The job gets it through `.github/actions/ci-token`, and only that job
-holds `actions: write`, which asking for the token needs. No other workflow names the key of the
-App.
-The key is only in the `ci-app` environment, which admits `main` alone; its three older keys are
-not revoked yet
-([#1394](https://github.com/EmpoweredHouse/eh-os/issues/1394)).
+fetches EHOS's own dependencies and the ehosctl release. It checks out no other repository, and no
+job of it gets a token of a GitHub App.
 
 `--from-release` installs the newest EHOS release first, from GHCR by digest, and invites the
 cluster tests' administrator into it; the build is then deployed over it, so every pull request runs
@@ -349,26 +371,30 @@ cluster as `ehos-pull-credential` before the release is installed: in `ehos-syst
 `ehos-ledger`'s image and acme-dns's, ehos-tools' build of it, too, because each package grants
 this repository's workflows read access
 ("Manage Actions access" in the package's settings on GitHub). GitHub Packages takes that token or
-a classic personal one, not an installation token of the App.
+a classic personal one, not an installation token of a GitHub App.
 
 To run it on your own machine, start from no cluster (`mix ehos.cluster down`). The release is read
-with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`, which must read eh-os; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
+with `EHOS_RELEASE_TOKEN`, else `GITHUB_TOKEN`, else `gh auth token`; `GHCR_TOKEN` is a classic token with `read:packages` alone, since it becomes the
 pull credential every environment is given, and `up` writes it, so the Secret in "A private
-registry" is not created by hand. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`, and is skipped without it:
+registry" is not created by hand.
+
+1. Replace `<your GitHub user>` in this command.
+2. Paste the command. If `GitHub token:` does not show, press Enter.
+3. When `GitHub token:` shows, paste the token, then press Enter. The terminal does not show the
+   token, and the shell does not keep it in its history.
 
 ```bash
-GHCR_USERNAME=<your GitHub user> GHCR_TOKEN=<a token with read:packages> mix ehos.cluster up --from-release newest
-EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
+(unset v; set +ax; printf 'GitHub token: ' && IFS= read -rs v && echo && [ -n "$v" ] &&
+  GHCR_USERNAME='<your GitHub user>' GHCR_TOKEN="$v" mix ehos.cluster up --from-release newest)
 ```
 
-For Stage 7's closing test, the full shard unpacks the checkout of `ehos-ledger` that the job
-`ehos-ledger` handed on into `$RUNNER_TEMP/ehos-ledger`, outside eh-os's checkout. It installs mise without any
-tool and links into it the Erlang and Elixir `setup-beam` installed, after checking that
-ehos-ledger's `.tool-versions` names the same versions as eh-os's; fetches ehos-ledger's
-dependencies, its dependencies and build cached
-for its commit and the toolchain; and starts PostgreSQL for its tests in a container, the tag
-`docker-compose.yml` names pinned by a digest, on `127.0.0.1:5432`. The App must be installed on
-`ehos-ledger` for the job to pass.
+If the token is empty, the command stops and makes no cluster: run it again. When the cluster is
+up, run the tests. The upgrade test runs with `EHOS_CLUSTER_FROM_RELEASE=1`,
+and is skipped without it:
+
+```bash
+EHOS_CLUSTER_FROM_RELEASE=1 mix test --only cluster --timeout 600000
+```
 
 ## A server outside the local cluster
 
@@ -421,8 +447,8 @@ installation administrator:
 | Symptom | Cause and fix |
 | --- | --- |
 | `mix setup` stops at the doctor | It says which tool or version is wrong; `asdf install` fixes versions |
-| `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | EHOS's releases are in eh-os, which is private. Set `EHOS_RELEASE_TOKEN` to a token that reads eh-os, or sign in with `gh auth login`, then run it again |
-| `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. 443 cannot be changed, because pods reach EHOS on 443 and the URL must be the same in both places (D-45); 5111 can, in `deploy/k3d/ehos.yaml`. Right after `down`, 5111 can stay taken for a few seconds |
+| `mix ehos.cluster up --from-release` says it needs a token for EHOS's release | The task reads the release with a token. Set `EHOS_RELEASE_TOKEN` to a fine-grained token with read-only access to public repositories, or sign in with `gh auth login`, then run it again |
+| `Port 443 is in use` or `Port 5111 is in use`, or k3d says `address already in use` | Something else listens there: stop it. If the message says that k3d could not remove what it made, run `mix ehos.cluster down` first. Neither port can be changed: pods reach EHOS on 443, and the URL must be the same in both places (D-45). Right after `down`, 5111 can stay taken for a few seconds |
 | The browser warns about the certificate | Expected: see [The certificate](#the-certificate) |
 | `helm` says "No version is set for command helm" | asdf's shim resolves versions from `.tool-versions`; run commands from the repository root |
 | `helm unittest` is unknown | Run `mix ehos.chart.setup` |
@@ -446,6 +472,8 @@ Found while building Stages 3 and 4, each once at least.
 - **Release commands.** The release does not start distribution, so `bin/ehos rpc` fails;
   `bin/ehos eval` reads `config/runtime.exs` as the server does. One that needs the database wraps
   itself in `Ecto.Migrator.with_repo(Ehos.Repo, fn _ -> … end)`, as `Ehos.Release` does.
+  That starts the repository alone. A command that reads a secret of a second factor also needs the
+  vault that holds the key, or the query raises: `Ehos.Release.check_second_factor_key/0` starts it.
 - **A migration edited on a branch.** A cluster that already ran it keeps the old one: roll it back
   there first with `Ehos.Release.rollback/2`, then deploy. The governance container runs as
   `ehos_app`, which cannot roll back, so give that one command the owner's URL from the Secret
@@ -461,7 +489,7 @@ Found while building Stages 3 and 4, each once at least.
   repository asdf has no kubectl version: run the chart README's rotation with
   `ASDF_KUBECTL_VERSION=1.37.1`.
 - **Privileged ports in CI.** An unprivileged user cannot listen on a port below 1024 on Linux (CI's
-  runner), while Docker's daemon binds it. `Ehos.Dev.Cluster.port_free?/2` asks by connecting. A
+  runner), while Docker's daemon binds it. `EhosPlatform.K3d.Ports.free?/2` asks by connecting. A
   cluster test that passes on macOS can still fail there.
 - **Docker's credential helper.** With `credsStore: desktop` (the macOS Keychain) not answering,
   `docker build` waits forever with no output. When the base image is already local, run
@@ -473,6 +501,9 @@ Found while building Stages 3 and 4, each once at least.
   version of the engine that no migration reaches from the database's own, such as the move from
   before its 0.3.0, stops ledger's migration: delete the CloudNativePG cluster `ledger-db` in
   `ledger-staging`, and run `mix ehos.cluster ledger` again.
+- **The people client's dependencies.** `test/apps/people_client`, which
+  `test/cluster/people_client_test.exs` runs, has its own `mix.lock` too, pinned to a release of
+  `ehos_contract_auth`. To move it, do the same there.
 - **The closing test scales EHOS to zero.** It is `async: false` and runs after the async cluster
   tests. If it is interrupted, scale it back:
   `kubectl --context k3d-ehos -n ehos-system scale deployment/ehos-governance --replicas=1`.

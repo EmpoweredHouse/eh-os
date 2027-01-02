@@ -108,7 +108,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
     assert has_element?(view, first, "a new image")
 
     failed = "#deployment-#{c.failed.id}-next"
-    assert has_element?(view, failed, "Followed by the deployment in force")
+    assert has_element?(view, failed, "Followed by the current deployment")
     assert has_element?(view, "#{failed} a[href='#deployments']")
     assert has_element?(view, failed, "a new image")
     refute has_element?(view, "#deployment-#{last.id}-next")
@@ -152,7 +152,12 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
              "In production, only a promotion deploys a new image"
            )
 
-    assert has_element?(view, "#in-force-explained", "puts the roles of the candidate in force")
+    assert has_element?(
+             view,
+             "#in-force-explained",
+             "makes the roles of the candidate the current roles"
+           )
+
     refute has_element?(view, "#production-promotions")
     assert has_element?(view, "#object-tab-promotions[href='/applications/ledger/promotions']")
     assert has_element?(view, "#before-explained", "refused before they ran")
@@ -185,7 +190,7 @@ defmodule EhosWeb.ApplicationDeploymentsLiveTest do
 
     assert has_element?(view, "#no-deployment")
     # #760: what the section shows is said with nothing in force too.
-    assert has_element?(view, "#in-force-explained", "The deployment in force runs there")
+    assert has_element?(view, "#in-force-explained", "The current deployment runs there")
 
     assert has_element?(
              view,

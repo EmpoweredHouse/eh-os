@@ -1,11 +1,11 @@
 defmodule Ehos.Repo.PruneTest do
   # #162: sign-in's tables are pruned in batches, one bounded statement each, until a batch comes
   # back short, so a backlog larger than a batch is pruned whole in one pass.
-  # The plan tests write the sign-in tables' statistics with ANALYZE, which outlive the sandbox and
-  # are shared: the files whose tests do so run one at a time (:sign_in_statistics).
-  use Ehos.DataCase, async: true, group: :sign_in_statistics
+  use Ehos.DataCase, async: true
 
   alias Attesto.Secret
+  alias Ehos.FreshTable
+  alias Ehos.QueryPlans
   alias Ehos.Repo.Prune
   alias Ehos.SignIn.{ClientAssertion, CodeStore}
   alias Ehos.SignInSessions.{Code, RefreshToken}
@@ -139,9 +139,11 @@ defmodule Ehos.Repo.PruneTest do
     assert Repo.all(from c in Code, select: c.code_hash) == [recent.code_hash]
   end
 
-  # The plan tests give their table statistics of its own: ANALYZE writes a table's size in place,
-  # so it outlives the sandbox's rollback, and on an empty table every plan is a sequential scan.
-  test "a batch's generic plan finds its rows by ctid, without scanning the table" do
+  # Each plan test plans on a table of its own, filled and analyzed: on the shared one the plan
+  # changes with the rows other tests rolled back (#3052), and on an empty one every plan is a
+  # sequential scan. Each reads both plans: the generic one knows neither the cutoff nor the batch.
+  test "a batch finds its rows by ctid, without scanning the table" do
+    FreshTable.create!("sign_in_client_assertions")
     now = System.os_time(:second)
     jtis = for n <- 1..20_000, do: "jti-#{n}"
 
@@ -152,16 +154,14 @@ defmodule Ehos.Repo.PruneTest do
     query = Prune.batch_query(ClientAssertion, :expires_at, now, 3)
     {sql, params} = Repo.to_sql(:delete_all, query)
 
-    # The plan a prepared statement may settle on, which knows neither the cutoff nor the batch.
-    plan =
-      Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
-      |> Enum.map_join("\n", &hd/1)
-
-    assert plan =~ "Tid Scan on sign_in_client_assertions"
-    refute plan =~ ~r/Seq Scan on sign_in_client_assertions s0\b/
+    for {_kind, plan} <- QueryPlans.both(sql, params) do
+      assert plan =~ "Tid Scan on sign_in_client_assertions"
+      refute plan =~ ~r/Seq Scan on sign_in_client_assertions s0\b/
+    end
   end
 
-  test "a batch's generic plan picks expired rows by the column's index, in no heap order" do
+  test "a batch picks expired rows by the column's index, in no heap order" do
+    FreshTable.create!("sign_in_codes")
     now = System.os_time(:second)
 
     # Expiries in no order with the heap, half of them past: a scan in heap order would have
@@ -175,17 +175,16 @@ defmodule Ehos.Repo.PruneTest do
 
     {sql, params} = Repo.to_sql(:delete_all, Prune.batch_query(Code, :expires_at, now, 3))
 
-    plan =
-      Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
-      |> Enum.map_join("\n", &hd/1)
-
-    assert plan =~ "Index Scan using sign_in_codes_expires_at_index"
-    refute plan =~ "Seq Scan"
+    for {_kind, plan} <- QueryPlans.both(sql, params) do
+      assert plan =~ "Index Scan using sign_in_codes_expires_at_index"
+      refute plan =~ "Seq Scan"
+    end
   end
 
   # As Ehos.SignIn.RefreshStore.prune/0 narrows it: each client's rows by its own limit (D-89,
   # D-113).
   test "a narrowed batch, resumed, still picks its rows by the column's index and finds them by ctid" do
+    FreshTable.create!("sign_in_refresh_tokens")
     now = System.os_time(:second)
 
     rows =
@@ -215,18 +214,18 @@ defmodule Ehos.Repo.PruneTest do
     query = Prune.batch_query(RefreshToken, :expires_at, now, 3, narrowing, now - 1800)
     {sql, params} = Repo.to_sql(:delete_all, query)
 
-    plan =
-      Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
-      |> Enum.map_join("\n", &hd/1)
-
-    assert plan =~ "Index Scan using sign_in_refresh_tokens_expires_at_index"
-    assert plan =~ "Tid Scan on sign_in_refresh_tokens"
-    refute plan =~ "Seq Scan"
+    for {_kind, plan} <- QueryPlans.both(sql, params) do
+      assert plan =~ "Index Scan using sign_in_refresh_tokens_expires_at_index"
+      assert plan =~ "Tid Scan on sign_in_refresh_tokens"
+      refute plan =~ "Seq Scan"
+    end
   end
 
   # As Ehos.SignIn.CodeStore.prune/0 narrows it: a redeemed code stays while its refresh family has
   # a token, which each row asks of the refresh tokens' table.
   test "the codes' narrowed batch asks each row's family by its index, without scanning either table" do
+    FreshTable.create!("sign_in_codes")
+    FreshTable.create!("sign_in_refresh_tokens")
     now = System.os_time(:second)
 
     codes =
@@ -259,12 +258,10 @@ defmodule Ehos.Repo.PruneTest do
     {sql, params} =
       Repo.to_sql(:delete_all, Prune.batch_query(Code, :expires_at, cutoff, 3, prunable))
 
-    plan =
-      Repo.query!("EXPLAIN (GENERIC_PLAN, COSTS OFF) " <> sql, params).rows
-      |> Enum.map_join("\n", &hd/1)
-
-    assert plan =~ "Index Scan using sign_in_codes_expires_at_index"
-    assert plan =~ "sign_in_refresh_tokens_family_id_generation_index"
-    refute plan =~ "Seq Scan"
+    for {_kind, plan} <- QueryPlans.both(sql, params) do
+      assert plan =~ "Index Scan using sign_in_codes_expires_at_index"
+      assert plan =~ "sign_in_refresh_tokens_family_id_generation_index"
+      refute plan =~ "Seq Scan"
+    end
   end
 end

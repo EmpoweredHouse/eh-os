@@ -3,6 +3,7 @@ defmodule Ehos.Dev.TofuTest do
 
   import Hammox
 
+  alias Ehos.Dev.CloudInit
   alias Ehos.Dev.CommandRunnerMock
   alias Ehos.Dev.Tofu
 
@@ -11,6 +12,15 @@ defmodule Ehos.Dev.TofuTest do
   @moduletag :tmp_dir
 
   @tofu Ehos.Dev.path("deploy/tofu")
+
+  # D-264: the API server's audit log: its policy, its file and the most it keeps.
+  @audit_flags [
+    "audit-policy-file=/etc/rancher/k3s/ehos-audit-policy.yaml",
+    "audit-log-path=/var/log/ehos-apiserver/audit.log",
+    "audit-log-maxsize=10",
+    "audit-log-maxbackup=24",
+    "audit-log-maxage=8"
+  ]
   @oci Ehos.Dev.path("deploy/tofu/oci")
 
   test "finds each root module under deploy/tofu, the shared cloud-init document aside" do
@@ -116,26 +126,16 @@ defmodule Ehos.Dev.TofuTest do
            ]
   end
 
-  # Every module installs the k3s the local cluster runs, with the same pinned install script: a
-  # version bumped in one alone would install another k3s there, or fail its checksum at boot.
-  test "every module pins the k3s of the local cluster, with one install script's checksum" do
-    [_, local] =
-      Regex.run(~r/image: rancher\/k3s:(v\S+)/, File.read!(Ehos.Dev.path("deploy/k3d/ehos.yaml")))
-
+  # Every module installs one k3s, with the same pinned install script: a version bumped in one
+  # alone would install another k3s there, or fail its checksum at boot. That it is the local
+  # cluster's is Ehos.Dev.PinsTest's.
+  test "every module pins one k3s, with one install script's checksum" do
     defaults =
       for module <- Tofu.root_modules(@tofu) do
-        variables = File.read!(Path.join(module, "variables.tf"))
-
-        for name <- ["k3s_version", "k3s_install_sha256"] do
-          case Regex.run(~r/variable "#{name}" \{.*?\n  default\s*=\s*"([^"]+)"/s, variables) do
-            [_, value] -> value
-            nil -> flunk("#{module}/variables.tf has no default for #{name}")
-          end
-        end
+        for name <- ["k3s_version", "k3s_install_sha256"], do: default!(module, name)
       end
 
-    assert [[version, _sha256]] = Enum.uniq(defaults)
-    assert String.replace(version, "+", "-") == local
+    assert [[_version, _sha256]] = Enum.uniq(defaults)
   end
 
   # D-124: the address a server is reached at, and leaves from, outlives the server, so a server
@@ -185,7 +185,7 @@ defmodule Ehos.Dev.TofuTest do
     sha256 = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
 
     document =
-      render_cloud_init(
+      CloudInit.render(
         %{
           k3s_version: version,
           k3s_install_sha256: sha256,
@@ -204,12 +204,25 @@ defmodule Ehos.Dev.TofuTest do
              Enum.filter(files, &(&1["path"] == "/etc/rancher/k3s/config.yaml"))
 
     # D-117 (#823): k3s's Traefik is not installed; the installer installs EHOS's own. D-148: nor
-    # k3s 1.37's Gateway API CRDs, installed the same way.
+    # k3s 1.37's Gateway API CRDs, installed the same way. D-241: the scheduler leaves 1Gi to k3s
+    # and the system, and the kubelet evicts pods when less than 100Mi is available.
+    # The admission plugin has the server take a new pod after that, and the threshold for ended pods
+    # bounds what repeated evictions leave.
     assert %{
              "secrets-encryption" => true,
              "write-kubeconfig-mode" => "0600",
-             "disable" => ["traefik", "gateway-api-crd"]
+             "disable" => ["traefik", "gateway-api-crd"],
+             "kubelet-arg" => [
+               "system-reserved=memory=1Gi",
+               "eviction-hard=memory.available<100Mi,imagefs.available<5%,nodefs.available<5%"
+             ],
+             "kube-apiserver-arg" => [
+               "enable-admission-plugins=NodeRestriction,PodTolerationRestriction" | audit
+             ],
+             "kube-controller-manager-arg" => ["terminated-pod-gc-threshold=200"]
            } = YamlElixir.read_from_string!(k3s_config)
+
+    assert audit == @audit_flags
 
     scripts = Enum.flat_map(commands, &shell_script/1)
     shell = posix_shell()
@@ -224,6 +237,15 @@ defmodule Ehos.Dev.TofuTest do
     assert install =~ "'https://raw.githubusercontent.com/k3s-io/k3s/v1.2.3%2Bk3s4/install.sh'"
     assert install =~ "echo '#{sha256}  /root/k3s-install.sh' | sha256sum -c -;"
     assert install =~ "INSTALL_K3S_VERSION='#{version}' "
+
+    # D-245: the server's own lines have their directory, and rsyslog its rule, before k3s starts a
+    # pod whose mount would make the directory root's, where rsyslog writes nothing. D-264: the API
+    # server's file is there too, or the API server makes one that its root alone reads.
+    assert String.starts_with?(
+             install,
+             "set -eu; systemd-tmpfiles --create /etc/tmpfiles.d/ehos.conf; " <>
+               "systemctl restart rsyslog; curl "
+           )
 
     # The script runs only once its checksum has been checked.
     {check, _} = :binary.match(install, "sha256sum -c -")
@@ -241,25 +263,36 @@ defmodule Ehos.Dev.TofuTest do
     oracle =
       vars
       |> Map.put(:provisioning_key_from_metadata, true)
-      |> render_cloud_init(tmp_dir)
+      |> CloudInit.render(tmp_dir)
       |> YamlElixir.read_from_string!()
 
     other =
       vars
       |> Map.put(:provisioning_key_from_metadata, false)
-      |> render_cloud_init(tmp_dir)
+      |> CloudInit.render(tmp_dir)
       |> YamlElixir.read_from_string!()
 
     paths = fn document -> Enum.map(document["write_files"], & &1["path"]) end
 
     assert paths.(oracle) == [
              "/etc/rancher/k3s/config.yaml",
+             "/etc/rancher/k3s/ehos-audit-policy.yaml",
+             "/etc/tmpfiles.d/ehos.conf",
+             "/etc/rsyslog.d/40-ehos.conf",
+             "/etc/logrotate.d/ehos",
              "/usr/local/sbin/ehos-provisioning-key",
              "/etc/systemd/system/ehos-provisioning-key.service",
              "/etc/systemd/system/ehos-provisioning-key.timer"
            ]
 
-    assert paths.(other) == ["/etc/rancher/k3s/config.yaml"]
+    assert paths.(other) == [
+             "/etc/rancher/k3s/config.yaml",
+             "/etc/rancher/k3s/ehos-audit-policy.yaml",
+             "/etc/tmpfiles.d/ehos.conf",
+             "/etc/rsyslog.d/40-ehos.conf",
+             "/etc/logrotate.d/ehos"
+           ]
+
     assert ["systemctl", "enable", "--now", "ehos-provisioning-key.timer"] in oracle["runcmd"]
 
     refute Enum.any?(
@@ -278,52 +311,89 @@ defmodule Ehos.Dev.TofuTest do
     assert status == 0, "`#{shell} -n` refused the script:\n#{output}"
   end
 
-  # A boolean goes into HCL as it is, so that `%{ if }` reads it; anything else as a string.
-  defp hcl_argument({name, value}) when is_boolean(value), do: "#{name} = #{value}"
-  defp hcl_argument({name, value}), do: ~s(#{name} = "#{value}")
+  # D-245: cloud-init runs once, so a server that runs gets the files of its own lines by hand, from
+  # the guide. Both must write the same files, or the two kinds of server send different lines.
+  @tag evidence: "D-245"
+  test "the guide gives a server that runs the same files for its own logs", %{tmp_dir: tmp_dir} do
+    guide = File.read!(Ehos.Dev.path("docs/INSTALLING.md"))
 
-  # `tofu console` reads its expression from standard input, which System.cmd/3 cannot write, so a
-  # shell hands it over. The directory holds no configuration, so nothing has to be initialised. The
-  # values are the test's own constants, written into HCL strings as they are. The document comes
-  # back base64-encoded, so the console's quoting of a long string need not be parsed.
-  defp render_cloud_init(vars, tmp_dir) do
-    arguments = Enum.map_join(vars, ", ", &hcl_argument/1)
-    expression = ~s[base64encode(templatefile("k3s.yaml.tftpl", {#{arguments}}))]
+    in_guide =
+      ~r/^ *sudo tee (\S+) >\/dev\/null <<'EOF'\n(.*?)^ *EOF$/ms
+      |> Regex.scan(guide, capture: :all_but_first)
+      |> Map.new(fn [path, content] -> {path, unindent(content)} end)
 
-    {output, status} =
-      System.cmd(
-        "sh",
-        [
-          "-c",
-          ~s(printf '%s\\n' "$1" | tofu -chdir="$2" console -no-color),
-          "sh",
-          expression,
-          Path.join(@tofu, "cloud-init")
-        ],
-        # Nothing in the developer's environment changes what `tofu` runs or prints.
-        env: [
-          {"TF_DATA_DIR", tmp_dir},
-          {"TF_IN_AUTOMATION", "1"},
-          {"TF_LOG", nil},
-          {"TF_LOG_CORE", nil},
-          {"TF_LOG_PROVIDER", nil},
-          {"TF_CLI_ARGS", nil},
-          {"TF_CLI_ARGS_console", nil}
-        ],
-        stderr_to_stdout: true
+    files = CloudInit.files(tmp_dir)
+
+    for path <- ["/etc/rancher/k3s/ehos-audit-policy.yaml" | CloudInit.server_logs_paths()] do
+      assert in_guide[path] == files[path], "docs/INSTALLING.md writes another #{path}"
+    end
+
+    # D-264: a drop-in, so k3s's own configuration, and D-241's flags in it, stay as they are.
+    assert YamlElixir.read_from_string!(
+             in_guide["/etc/rancher/k3s/config.yaml.d/ehos-audit.yaml"]
+           ) ==
+             %{"kube-apiserver-arg+" => @audit_flags}
+  end
+
+  # D-264: what the local and CI cluster records is what a server records, or the Cluster tests show
+  # nothing about a server.
+  @tag evidence: "D-264"
+  test "the local cluster's API server has a server's audit policy and flags", %{tmp_dir: tmp_dir} do
+    # ehos_platform's definition of the local cluster (D-268), whose audit policy is its
+    # priv/k3d/audit-policy.yaml.
+    k3d = EhosPlatform.K3d.Cluster.config(Ehos.Dev.Cluster.cluster())
+    files = Map.new(k3d["files"], &{&1["destination"], &1["source"]})
+
+    assert files["/etc/rancher/k3s/ehos-audit-policy.yaml"] ==
+             CloudInit.files(tmp_dir)["/etc/rancher/k3s/ehos-audit-policy.yaml"]
+
+    # A file the API server makes itself is readable by its root alone.
+    assert files["/var/log/ehos-apiserver/audit.log"] == "\n"
+
+    assert for(
+             %{"arg" => "--kube-apiserver-arg=" <> flag} <- k3d["options"]["k3s"]["extraArgs"],
+             do: flag
+           ) == @audit_flags
+  end
+
+  # D-264: a body would hold a Secret's value.
+  @tag evidence: "D-264"
+  test "the audit policy records no request's or answer's body", %{tmp_dir: tmp_dir} do
+    policy =
+      YamlElixir.read_from_string!(
+        CloudInit.files(tmp_dir)["/etc/rancher/k3s/ehos-audit-policy.yaml"]
       )
 
-    case {status, output |> String.trim() |> String.trim("\"") |> Base.decode64()} do
-      {0, {:ok, document}} ->
-        document
+    assert policy["rules"] |> Enum.map(& &1["level"]) |> Enum.uniq() |> Enum.sort() ==
+             ["Metadata", "None"]
 
-      # 127: not on the PATH; 126: an asdf shim with no OpenTofu installed.
-      {not_installed, _} when not_installed in [126, 127] ->
-        flunk("`tofu` is not installed. Run `asdf install` in this directory:\n#{output}")
+    # Not the answer to a change of a Secret either, which can quote the value it refuses.
+    assert %{
+             "omitStages" => ["ResponseComplete", "Panic"],
+             "verbs" => ["create", "update", "patch"],
+             "resources" => [%{"group" => "", "resources" => ["secrets", "secrets/*"]}]
+           } = hd(policy["rules"])
+  end
 
-      _ ->
-        flunk("`tofu console` exited with #{status} and printed:\n#{output}")
-    end
+  # AWS refuses a server whose first-boot document is over 16 KB, before base64.
+  test "the first-boot document stays under AWS's limit", %{tmp_dir: tmp_dir} do
+    document =
+      CloudInit.render(
+        %{
+          k3s_version: "v1.2.3+k3s4",
+          k3s_install_sha256: String.duplicate("0", 64),
+          provisioning_key_from_metadata: false
+        },
+        tmp_dir
+      )
+
+    assert byte_size(document) < 16_384
+  end
+
+  # A step's block is indented in the guide's list, which Markdown takes off when it is shown.
+  defp unindent(content) do
+    [indent] = Regex.run(~r/\A */, content)
+    String.replace(content, ~r/^#{indent}/m, "")
   end
 
   # cloud-init runs a string item with `sh -c`, and a list as the program and its arguments, which
@@ -380,5 +450,15 @@ defmodule Ehos.Dev.TofuTest do
   defp mock_tofu_missing do
     stub(CommandRunnerMock, :run, fn "tofu", _args -> {:error, :not_found} end)
     stub(CommandRunnerMock, :run_env, fn "tofu", _args, _env -> {:error, :not_found} end)
+  end
+
+  # The default of the variable `name` in a root module's variables.tf.
+  defp default!(module, name) do
+    variables = File.read!(Path.join(module, "variables.tf"))
+
+    case Regex.run(~r/variable "#{name}" \{.*?\n  default\s*=\s*"([^"]+)"/s, variables) do
+      [_, value] -> value
+      nil -> flunk("#{module}/variables.tf has no default for #{name}")
+    end
   end
 end

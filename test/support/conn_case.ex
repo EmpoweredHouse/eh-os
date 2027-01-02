@@ -70,7 +70,12 @@ defmodule EhosWeb.ConnCase do
     # D-131: someone who uses the console was let in, and holds `ehos.member`; `member: false` for
     # one a process brought in through an application.
     _ = if Keyword.get(opts, :member, true), do: Ehos.Authority.bind_member(person)
-    token = Ehos.Accounts.generate_person_session_token(person)
+
+    token =
+      Ehos.AccountsFixtures.person_session_token(
+        person,
+        Keyword.get(opts, :first_factor, :password)
+      )
 
     maybe_set_token_authenticated_at(token, opts[:token_authenticated_at])
 

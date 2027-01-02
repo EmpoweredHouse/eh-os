@@ -49,17 +49,18 @@ as behind a proxy that ends TLS. With `governance.database.tls=false` the value 
 CloudNativePG it is always `require`. A lowered value is logged as the governance plane starts,
 and shown on the console's installation page and in `ehosctl status`.
 
-Four secrets are generated on first install and read back from the cluster on every upgrade: the key
+Five secrets are generated on first install and read back from the cluster on every upgrade: the key
 that signs sessions, the password of the database role the server connects as (D-39), the keys that
-sign credentials (D-33), and the log store's credentials (D-232). Tools that render the chart without
-the cluster, such as `helm template` or Argo CD, cannot read them back and would generate new ones
-on each render. A new session key logs everyone out, a new password is applied to the role while the
-server still holds the old one, a new signing key makes every credential issued so far fail to
-verify, and new store credentials stop the collector's writes and the console's reads of the logs
-until their pods restart. With such a
-tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
-`governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret` and
-`telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
+sign credentials (D-33), the key that encrypts the secrets of second factors (D-257), and the log
+store's credentials (D-232). Tools that render the chart without the cluster, such as `helm
+template` or Argo CD, cannot read them back and would generate new ones on each render. A new
+session key logs everyone out, a new password is applied to the role while the server still holds
+the old one, a new signing key makes every credential issued so far fail to verify, a new key of
+second factors makes EHOS refuse every code from an app added before, and new store credentials
+stop the collector's writes and the console's reads of the logs until their pods restart. With such
+a tool, create the secrets yourself and name them in `governance.secretKeyBase.existingSecret`,
+`governance.database.cloudnativepg.runtimeRoleSecret`, `governance.signingKeys.existingSecret`,
+`governance.secondFactorKey.existingSecret` and `telemetry.store.existingSecret`. The same tools cannot read the Kubernetes API server's address,
 which narrows where the data instances, the log collector, OpenBao and the operator may connect,
 so they give them `dataResources.apiServer`, any address on 6443 unless you name the API server's
 own.
@@ -334,14 +335,19 @@ makes the schema again, empty, and runs its migrations there.
 
 ## EHOS's own logs in a store of their own
 
-The chart keeps logs in two stores. The applications' store keeps the lines of every application.
-EHOS's own store keeps the lines of EHOS's namespace, OpenBao's audit among them. The collector
+The chart keeps logs in three stores. The applications' store keeps the lines of every application.
+EHOS's own store keeps the lines of EHOS's namespace, OpenBao's audit among them. The security
+store keeps the lines of the ingress controller and of the cluster's own components: see
+[The security logs](#the-security-logs). The collector
 sends each line with its tenant, and the proxy in front of the stores sends it to the store of
 that tenant (D-233). So an application that writes a lot cannot push EHOS's lines out of their
 store.
 
-Each node runs two collectors (D-246). One reads only the files of EHOS's namespace. The other
-reads only the files of the environments, and takes what their workloads send. Each collector has
+Each node runs two collectors (D-246). One, EHOS's own, reads the files of EHOS's namespace, and
+those of the security logs. The two share its process, memory and CPU, so a flood of requests can
+delay EHOS's lines; each has queues of its own, so it pushes none of them out. The other collector
+reads only the files of the environments and of the applications' egress proxies, and takes what
+the workloads send. Each collector has
 its own process, memory limit and queues. So an application that writes or sends a lot shares none
 of them with EHOS's lines. It can still slow their collector through the node's CPU and disk, which
 both collectors share, or by making EHOS's own pods log a lot. The applications share their collector and its queue: one that
@@ -352,13 +358,14 @@ two days:
 
 - The applications' store drops days past `telemetry.store.maxSize`, 8Gi by default.
 - EHOS's own store drops days past `telemetry.store.platform.maxSize`, 4Gi by default.
+- The security store drops days past `telemetry.store.security.maxSize`, 2Gi by default.
 
 Each limit counts the store's own data, not the disk. On k3s the size of a volume is not enforced,
 so the limit is what keeps a store within its volume. Keep each limit below the size of its volume.
 If the storage class cannot make a volume larger, raise the limit only where the node's disk has
 room.
 
-Both stores keep their volume on the node's disk. If that disk becomes full, both stores stop
+The stores keep their volumes on the node's disk. If that disk becomes full, every store stops
 accepting new lines until there is space again. EHOS's lines that a store already keeps stay.
 
 The console writes no line to EHOS's logs for each well-formed request or connection. A malformed
@@ -390,9 +397,80 @@ stops and says so otherwise. If you upgrade with
 `helm upgrade --reuse-values`, pass this chart's values instead: the upgrade stops and says so
 otherwise.
 
+## The security logs
+
+The security logs show who reached the installation over HTTP, and what the cluster's own
+components did (D-244). The collector keeps the lines of these namespaces, and sends them to the
+security store:
+
+- `kube-system`, where k3s runs the cluster's own components.
+- `ehos-ingress`, where the ingress controller runs, and the namespace in
+  `environments.ingressController.namespace`.
+- The namespaces of the database operator and of cert-manager.
+
+The ingress controller writes one line for each HTTP request to an application: the address of
+the client, the time, the method, the path and the status. The line has no header, cookie or query
+string. The collector removes a query string that a line still holds. With
+`governance.ingress.tls.secretName`, a request to the console over HTTPS writes no line: the
+console's TLS passes through the ingress controller unread. A request to it over plain HTTP, which
+is only redirected, does write one. Without that setting, a proxy in front ends TLS, the ingress
+controller reads each request to the console, and writes a line for it as for an application's.
+
+The security logs also hold the server's own lines for SSH, sudo and k3s (D-245). The server writes
+them to `/var/log/ehos/node.log`, one JSON object for each line. EHOS's own collector mounts that
+directory read-only. It removes the arguments and the variables of a sudo command before it sends
+the line. A line shows the name of the node in place of a pod. A server made with the modules of
+this version or later writes the file from its first boot. For a server that runs, see
+`docs/INSTALLING.md`, "Collect the server's own logs on a server that runs". A node without the file
+sends no such lines, and the rest of the collection continues.
+
+The security logs also hold the audit log of the Kubernetes API (D-264): who changed what in the
+cluster, each request for a Secret, and each command run in a pod. The API server writes it to
+`/var/log/ehos-apiserver`, 250 MB at most, and no line has the body of a request. A line there has
+the whole URL, so the arguments of a command that a person runs in a pod. EHOS's own collector mounts
+that directory read-only. It keeps a fixed set of fields, and removes the query of a
+URL and the arguments of a command. The text of a line is the user, the verb, the object and the
+code of the answer. A server made with the modules of this version or later writes the log from its
+first boot. For a server that runs, see `docs/INSTALLING.md`, "Record who changed the cluster on a
+server that runs".
+
+The first upgrade to a version with the security logs can lose their first lines. Until the new
+proxy in front of the stores is ready, the old one refuses them, and the collector does not send
+them again. The lines that the node's files still held from before the upgrade can be among them.
+The upgrade loses no line that EHOS kept before.
+
+A rollback to a version without the security logs can lose the security lines that the collector has
+read and not yet sent. Roll back only while the security store, and the destination if you set one,
+are up and have taken every line for some minutes. The lines that the store took stay on its volume.
+
+The security store keeps its lines for `telemetry.store.security.retention`, 7 days by default.
+An access line holds the address of a person, so do not keep it longer than your rules allow.
+Anyone who reaches the installation adds a line with each request. A flood of requests pushes the
+oldest lines of the security store out, the server's own among them, and not the lines of the other
+stores. The server keeps its own file for about 8 days while rsyslog writes to it. If rsyslog stops,
+the older copies stay on the server. When rsyslog writes again, the server deletes one copy each
+day. The copies hold the arguments of the sudo commands.
+
+A person who holds `ehos.security_telemetry.read` reads the security logs: in the console under
+**Logs**, **Security**, or through the API at `/api/v1/platform/security-logs`. Only the
+administrator's role holds it: a path can hold the token of a link that an application sent, so the
+platform operator, who reads EHOS's own logs, does not read these.
+
+The security store always keeps its last two days, so its data can pass its limit. While the
+filesystem of its volume has less free space than `telemetry.store.security.minFreeDiskSpace`, 4Gi
+by default, it takes no new line. On k3s's own storage class that is the node's disk, so a flood of
+requests stops there and does not fill the disk that EHOS's databases use. On a storage class that
+gives the volume a disk of its own, raise `storageSize` past `maxSize` and `minFreeDiskSpace`
+together, or lower `minFreeDiskSpace` below `storageSize` less `maxSize`. The chart stops the
+installation or the upgrade when the values do not fit. To know the storage class, Helm needs the
+right to list storage classes.
+
+The ingress controller writes its access log from the version of `ehosctl server install` that
+sets it. On a server installed by an older version, run `ehosctl server install` again.
+
 ## The log store's credentials
 
-A proxy, vmauth, stands in front of the two log stores, and nothing else reaches them (D-232). The
+A proxy, vmauth, stands in front of the three log stores, and nothing else reaches them (D-232). The
 proxy knows two clients by their passwords:
 
 - The collector, as `collector`, may only send lines to the store.
@@ -408,7 +486,7 @@ The Secret `<release>-telemetry-store` holds the three, or the Secret you name i
 | --- | --- |
 | `collector-password` | The collector and the proxy |
 | `governance-password` | The governance plane's server and the proxy |
-| `admin-key` | The two stores alone |
+| `admin-key` | The three stores alone |
 
 Each value is at least 16 letters and digits. The proxy puts the passwords into its configuration
 as text, and an empty `admin-key` would open the stores' administrative paths.
@@ -500,7 +578,9 @@ logs.
   its TLS port, and an `IngressRoute` sends plain HTTP to its plain listener, which only
   redirects. Traefik names each connection's client in a PROXY protocol v2 header, and the
   governance plane holds a client to `governance.ingress.connectionsPerClient` connections, bounds
-  a TLS handshake to ten seconds and holds at most a thousand connections in all. A client is the
+  a TLS handshake to ten seconds and holds at most a thousand connections in all. It also counts
+  the requests of each client that come without a sign-in, and answers 429 past a limit, except for
+  the addresses in `governance.ingress.uncountedAddresses` (D-262). A client is the
   address Traefik sees, its own only where nothing in front hides it: the installer gives the
   Traefik it installs `externalTrafficPolicy: Local`, and a client entering through a node with no Traefik
   pod counts as that node.
@@ -528,8 +608,8 @@ logs.
 
 `helm uninstall` keeps what holds data, and the keys to it: the definitions of EHOS's objects, and
 so every environment; the governance database, with the audit record, every person and every role
-binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume and the
-log store's; the data CA's certificate and key; the secrets the chart generated once; and the
+binding, and its network rule; `ehos-data`, its instances and their rules; OpenBao's volume, the
+log store's and the NATS server's; the data CA's certificate and key; the secrets the chart generated once; and the
 three `PriorityClass`es, `<release>-platform`, `-production` and `-ephemeral`, which the kept
 databases and every environment's workloads name, and which Kubernetes would refuse to make again
 without them (D-143). Everything
@@ -569,7 +649,7 @@ kubectl -n ehos-system delete secret ehos-governance-db-runtime
 
 Under another release name, `helm template` shows the names. To install under another release
 name after an uninstall, delete the kept classes first, `kubectl delete priorityclass
-ehos-platform ehos-production ehos-ephemeral` for the release `ehos`, or helm refuses them as
+ehos-platform ehos-platform-waits ehos-production ehos-ephemeral` for the release `ehos`, or helm refuses them as
 another release's. Skip the secret if `runtimeRoleSecret`
 names your own: a new database then gets that secret's password. The volume and CloudNativePG's
 secrets belong to the `Cluster` and go with it. The disk under the volume goes too unless its
@@ -595,7 +675,7 @@ Kubernetes: `>=1.33.0-0`
 | dataResources.ca.duration | string | `"87600h"` | How long the data CA's certificate lasts. cert-manager renews it with the same key, so certificates it signed still verify; a new key is a rotation the chart's README describes. |
 | dataResources.ca.namespace | string | `"cert-manager"` | The namespace cert-manager keeps the data CA's key in: never ehos-data (D-59). It must be cert-manager's cluster resource namespace, where the ClusterIssuer reads its CA, and trust-manager's trust namespace, which copies the CA's certificate from there. Anyone who may create an Issuer there, or a ClusterIssuer, can issue from the same key: keep both to the cluster's administrators. With `events.enabled`, the NATS CA's key is kept there too. |
 | dataResources.external | list | `[]` | PostgreSQL databases outside the installation, such as Cloud SQL or RDS, that EHOS registers as resources. Each entry is a `name`, as an instance's and not one of theirs; the major `version`, 16 or later; the `host`, a DNS name that the server's certificate carries, not an address; the `port`, 5432 unless given; the `database` EHOS is given there, a lowercase PostgreSQL name; the `ca`, the certificates that signed the server's, in PEM; the `addressRanges`, the IPv4 subnets the database answers from, each /20 or narrower, with its address bits after the prefix at zero, and not loopback or link-local; the `managingRoleSecret`, the name of a `kubernetes.io/basic-auth` Secret that you make in `ehos-data`, not starting with `ehos-role-`, `ehos-sessions-` or an instance's name and a dash, and, unless it starts with `ehos-external-`, not ending with `-superuser`, `-app`, `-replication`, `-ca`, `-server`, `-pull-secret` or `-pooler`, which name the Secrets of EHOS and of the instances; optionally the `administratorRole`, your own role there, not starting with `ehos_` or `pg_`; and optionally the `channelBinding`, `require` unless given, which binds each password login of EHOS's Jobs to the TLS connection (SCRAM-SHA-256-PLUS); the bound workloads are given the value, which applications do not apply yet. Lower it to `prefer` for a server that cannot bind, or to `disable` behind a proxy that ends TLS: the check then warns that a holder of a certificate from the `ca` on the path can take the password. Give the `host` as the certificate writes it, with its trailing dot if it has one, as Cloud SQL's has. Do not take an entry away, or change its `host`, `port` or `database`, while a resource binding names it: the upgrade is then refused before it changes anything. Set `gone: true` on an entry when its database is gone for good. EHOS then checks nothing there, and the teardown of an ephemeral environment bound to it drops nothing. The upgrade refuses `gone: true` while an environment that is not removed is bound to it. Take the entry away once no resource binding names it. |
-| dataResources.postgres | list | `[{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb","instances":1,"name":"shared","resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"192Mi"}},"storageClass":"","storageSize":"1Gi","version":18},{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb","instances":1,"name":"trial","parameters":{"shared_buffers":"64MB"},"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"50m","memory":"128Mi"}},"storageClass":"","storageSize":"1Gi","version":18}]` | The PostgreSQL instances. Each entry is a `name` (a DNS label of at most 50 characters, starting with a letter, not with `ehos-`), the major `version` its image runs, its `imageName` by digest, and its `instances`, `storageSize`, `storageClass` and `resources`, as for the governance database, and optionally `parameters`, PostgreSQL's settings for it (CloudNativePG's `postgresql.parameters`), such as `shared_buffers` sized to its memory limit, each a single value. Refused: a setting that would weaken TLS or the passwords' hashing, or log the statements that set roles' passwords; CloudNativePG refuses those it fixes itself. D-149: `reservedConnections`, 40 unless given, the connections the instance keeps for its applications' roles and EHOS's keeper (D-171), whose 3 count among them, and `sessionConnections`, 10 unless given, how many people's database sessions may take once EHOS opens them: with `superuser_reserved_connections` they must fit within `max_connections`, 3 and 100 unless `parameters` sets them, leaving at least one unreserved. Changing `reservedConnections` restarts the instance. EHOS also keeps `authentication_timeout` at 5s, `max_prepared_transactions` at 0 and `log_connections` on each sign-in's role, so `parameters` may not set them, and refuses a `version` before 16. An application gets a schema on one of them, with two roles. A second instance, for a region or for one application, is another entry. An entry removed stays registered, since bindings may name it, and its Cluster and data are kept, as they are on `helm uninstall`: delete one with `kubectl` once nothing is bound to it. |
+| dataResources.postgres | list | `[{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb","instances":1,"name":"shared","parameters":{"shared_buffers":"64MB"},"resources":{"limits":{"memory":"512Mi"},"requests":{"cpu":"100m","memory":"128Mi"}},"storageClass":"","storageSize":"1Gi","version":18},{"imageName":"ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb","instances":1,"name":"trial","parameters":{"shared_buffers":"64MB"},"resources":{"limits":{"memory":"256Mi"},"requests":{"cpu":"50m","memory":"128Mi"}},"storageClass":"","storageSize":"1Gi","version":18}]` | The PostgreSQL instances. Each entry is a `name` (a DNS label of at most 50 characters, starting with a letter, not with `ehos-`), the major `version` its image runs, its `imageName` by digest, and its `instances`, `storageSize`, `storageClass` and `resources`, as for the governance database, and optionally `parameters`, PostgreSQL's settings for it (CloudNativePG's `postgresql.parameters`), such as `shared_buffers` sized to its memory limit, each a single value. Refused: a setting that would weaken TLS or the passwords' hashing, or log the statements that set roles' passwords; CloudNativePG refuses those it fixes itself. D-149: `reservedConnections`, 40 unless given, the connections the instance keeps for its applications' roles and EHOS's keeper (D-171), whose 3 count among them, and `sessionConnections`, 10 unless given, how many people's database sessions may take once EHOS opens them: with `superuser_reserved_connections` they must fit within `max_connections`, 3 and 100 unless `parameters` sets them, leaving at least one unreserved. Changing `reservedConnections` restarts the instance. EHOS also keeps `authentication_timeout` at 5s, `max_prepared_transactions` at 0 and `log_connections` on each sign-in's role, so `parameters` may not set them, and refuses a `version` before 16. An application gets a schema on one of them, with two roles. A second instance, for a region or for one application, is another entry. An entry removed stays registered, since bindings may name it, and its Cluster and data are kept, as they are on `helm uninstall`: delete one with `kubectl` once nothing is bound to it. |
 | environments.allowedImagePrefixes | list | `["ghcr.io/empoweredhouse/"]` | Where a pod in an environment may pull its image from, each prefix ending in a slash. Every image must also be pinned by digest. An admission policy refuses any other pod there, whoever creates it, and EHOS refuses a deployment of any other image. `governance.github.app.owner` adds the prefix of its organization to this list. |
 | environments.caCertificate | string | `""` | The certificate, in PEM, of the CA that certifies EHOS's address, when it is the installation's own (D-45): trust-manager copies it into every environment's namespace as the ConfigMap `ehos-ca`, which a workload mounts as `EHOS_CA_FILE` (D-56, D-59). Empty: the address is certified by a CA the image already trusts, and no ConfigMap is made. |
 | environments.ceiling | object | `{}` | The most an environment that is not ephemeral may be given when its own quota is set through EHOS (D-143), key by key. A key left out is held at `environments.quota`'s value, so empty means `environments.quota`: an environment's own quota may then only narrow it. `environments.quota` must be within it. Raise it only as far as the server holds. A value lowered below what an environment was given is applied to it at once, and the quota is reported clamped in its status. |
@@ -670,6 +750,7 @@ Kubernetes: `>=1.33.0-0`
 | governance.ingress.enabled | bool | `true` | Expose the console through the ingress controller. Health endpoints are never exposed: they are served on an internal port the Service does not carry (docs/architecture/cross-cutting/properties.md). |
 | governance.ingress.tls.clusterIssuer | string | `""` | The cert-manager ClusterIssuer the chart's Certificate for `governance.host` is issued from, into `secretName`. Empty: the Secret is filled by something else, by hand or by another controller, and the governance plane does not start until it is. |
 | governance.ingress.tls.secretName | string | `""` | The Secret holding the console's certificate and key (`tls.crt`, `tls.key`). Set: the governance plane ends the console's TLS itself (D-117), Traefik passes `governance.host` through to it by SNI, unopened, and plain HTTP to the host is redirected and HTTPS answered with HSTS by the governance plane. The local cluster and `ehosctl` set it. Empty: TLS ends at a proxy in front, which must redirect plain HTTP and send HSTS itself; EHOS cannot tell, and does neither. |
+| governance.ingress.uncountedAddresses | list | `[]` | Addresses and ranges, such as `203.0.113.7` or `198.51.100.0/24`, whose requests without a sign-in EHOS does not count, with `tls.secretName` set (D-262). From any other address, EHOS answers 429 past 600 such requests a minute, or 30 that ask for a mailed link. List a large office, or a load balancer that hides the addresses of its clients. The limits for a password stay for a listed address. |
 | governance.license.serverUrl | string | `"https://get-license.empowered.house"` | The address of the license server, an `https` URL (D-212). By default it is EmpoweredHouse's: an administrator can register the installation, and the egress proxy admits its host. Empty: the installation makes no call to it, and an administrator installs each license from a file. The chart refuses an address that is not `https`, or that names a port other than 443. |
 | governance.mail.from | string | `""` | The address EHOS sends mail from. Required when `smtp.host` is set. |
 | governance.mail.smtp.host | string | `""` | The SMTP server EHOS sends mail through (D-36). Empty: EHOS sends no mail, and the console says so where it would have mailed; people are then invited with the release command. |
@@ -681,8 +762,9 @@ Kubernetes: `>=1.33.0-0`
 | governance.promotion.fourEyes | bool | not given: what the installation had; `false` for a new one, `true` without the cluster | Four eyes on promotions to production (D-105, D-128): `true` keeps the candidate's deployer and the promotion's requester from approving it, for an installation of several people. `false` lets them, and every such approval is recorded as a self-approval. Not given, an upgrade or a reinstall keeps what the installation had, recorded in the ConfigMap `ehos-governance-four-eyes` that an uninstall keeps; a new installation gets `false`; and where the chart cannot tell, `true`. Reading it back needs the cluster: a tool that renders without one (`helm template`, Argo CD) gets `true` unless it gives the value. Nothing in the console or EHOS's API changes it. |
 | governance.replicas | int | `1` | Number of governance plane replicas. |
 | governance.resources | object | `{"limits":{"ephemeral-storage":"512Mi","memory":"512Mi"},"requests":{"cpu":"50m","ephemeral-storage":"64Mi","memory":"128Mi"}}` | Requests and limits of the governance plane container, of its migrations' and of the upgrade check's. The memory request is the governance plane's peak on the reference installation, its start included; the limit is kept from before the measurement, above D-241's rule, until its worst case is worked out (#952). The CPU request is what a role of EHOS's release needs to start during an upgrade. No CPU limit (D-241). Its `ephemeral-storage` limit is also the most it may write to its `/tmp` (#586): past it, the pod is evicted rather than fill the server's disk. |
+| governance.secondFactorKey.existingSecret | string | `""` | An existing secret holding the key that encrypts the secrets of second factors in the governance database (D-257): 32 random bytes in Base64, under `second-factor-key` (`openssl rand -base64 32`). When empty, the chart creates one and keeps it across upgrades and reinstalls. If the governance plane runs with a key and that secret holds none, the chart refuses to render rather than make a new one (docs/INSTALLING.md). Back it up with the database: a database restored without it refuses every code from an app. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render: name a secret here when deploying with them. |
 | governance.secretKeyBase.existingSecret | string | `""` | An existing secret holding the key that signs sessions, under `secret-key-base`. When empty, the chart creates one and keeps its value across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render: name a secret here when deploying with them. |
-| governance.signIn.absolute | string | `"12h"` | How long a person's sign-in to an application lasts from the moment they signed in at EHOS, however active (D-113): hours or days, such as `12h` or `30d`, at most `366d`. EHOS enforces it for every application's pages and gives it to every workload as `EHOS_SIGN_IN_ABSOLUTE`, so the application's own session ends with it. Disabling a person, or removing their last role in the application, still ends it at the next renewal. It counts from the sign-in at EHOS, which a console in use keeps: a console left signed in signs whoever uses it in to every application for this long. Raise it only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any `ehos_contract_auth`. A change restarts every workload. The console's own session and `ehosctl`'s are unchanged. |
+| governance.signIn.absolute | string | `"12h"` | How long a person's sign-in to an application lasts from the moment they signed in at EHOS, however active (D-113): hours or days, such as `12h` or `30d`, at most `366d`. EHOS enforces it for every application's pages and gives it to every workload as `EHOS_SIGN_IN_ABSOLUTE`, so the application's own session ends with it. Disabling a person, or removing their last role in the application, still ends it at the next renewal. It counts from the sign-in at EHOS. A session of the console ends 14 days after its sign-in, or at this limit when it is longer (D-257): until then, a console left signed in signs whoever uses it in to every application. Raise it only once every application runs `eh_os_contract_auth` 0.4.0 or later, or any `ehos_contract_auth`. A change restarts every workload. `ehosctl`'s session is unchanged. |
 | governance.signIn.idle | string | `"1h"` | How long a sign-in to an application lasts unused before the person signs in again (D-113), in hours or days, at most `absolute`. Given to every workload as `EHOS_SIGN_IN_IDLE`. |
 | governance.signingKeys.existingSecret | string | `""` | An existing secret holding the Ed25519 keys that sign the credentials EHOS issues (D-33): `current.pem`, which signs, and during a rotation `previous.pem`, which still verifies. When empty, the chart creates one with a new `current.pem` and keeps every key it holds across upgrades and reinstalls. Tools that render the chart without reading the cluster (`helm template`, Argo CD) cannot keep it and would generate a new key on every render, so that every credential issued before stopped verifying: name a secret here when deploying with them. The README describes a rotation. |
 | governance.url.port | int | `443` | The port of the console's public address, part of the credentials' issuer and the socket's origin as the scheme is. A missing value means 443, whatever the scheme: with `http`, set it too. |
@@ -690,7 +772,7 @@ Kubernetes: `>=1.33.0-0`
 | image.digest | string | `""` | Digest of the image to run (`sha256:…`). Required. |
 | image.pullPolicy | string | `"IfNotPresent"` | Pull policy. A digest never changes, so the image is pulled once per node. |
 | image.repository | string | `"ghcr.io/empoweredhouse/ehos"` | Registry and repository of the EHOS image. It must be under one of `environments.allowedImagePrefixes`, since a binding's grants Job runs it in an environment. |
-| imagePullSecrets | list | `[]` | Secrets for pulling the image, as `[{name: …}]`. The GHCR package is private until the project is opened. |
+| imagePullSecrets | list | `[]` | Secrets for pulling the image, as `[{name: …}]`. Empty when the package that holds the image is public. |
 | installation.name | string | `""` | The installation's name, as `ehosctl server` knows it (`trial`). The console shows it on each of its pages, the sign-in page included, so anyone who can open the console reads it: put nothing private in it. |
 | installation.provider | string | `""` | Where its cluster runs: `oci`, `aws`, `gcp`, or `k3d` for a contributor's local cluster. |
 | installation.region | string | `""` | The provider's region, in its own words (`eu-frankfurt-1`). |
@@ -729,19 +811,19 @@ Kubernetes: `>=1.33.0-0`
 | secrets.seal.existingSecret | string | `""` | A Secret in ehos-system whose key `current` holds the 32 bytes that unseal OpenBao (`openssl rand -out current 32`), and during a rotation `previous` the key before it. Empty generates one on install, kept on uninstall and read back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. Keep a copy apart from OpenBao's backups: neither is any use without the other. |
 | secrets.seal.previousKeyId | string | `""` | The id of the key in `previous`, while a rotation is under way; empty when there is none. |
 | secrets.storageSize | string | `"1Gi"` | The size of OpenBao's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |
-| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","platformResources":{"limits":{"ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"48Mi"}},"queue":{"diskSize":"2Gi"},"resources":{"limits":{"ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"23m","ephemeral-storage":"16Mi","memory":"112Mi"}},"stateOwnerImageName":"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxSize":"8Gi","platform":{"maxSize":"4Gi","resources":{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"5Gi"},"proxy":{"imageName":"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661","resources":{"limits":{"ephemeral-storage":"64Mi","memory":"144Mi"},"requests":{"cpu":"2m","ephemeral-storage":"16Mi","memory":"16Mi"}}},"resources":{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says, and a pod that is neither EHOS's nor the operator's is dropped. |
+| telemetry | object | `{"collector":{"goMemLimit":"200MiB","imageName":"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6","platformResources":{"limits":{"ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"48Mi"}},"queue":{"diskSize":"2Gi"},"resources":{"limits":{"ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"23m","ephemeral-storage":"16Mi","memory":"112Mi"}},"stateOwnerImageName":"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"},"destination":{"endpoint":"","secretName":""},"enabled":true,"store":{"enabled":true,"existingSecret":"","imageName":"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d","maxSize":"8Gi","platform":{"maxSize":"4Gi","resources":{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"5Gi"},"proxy":{"imageName":"docker.io/victoriametrics/vmauth:v1.158.0@sha256:40858d99ad669061db5ef48863f78d13e02edce45c53dcad0e4101ca8a7b3661","resources":{"limits":{"ephemeral-storage":"64Mi","memory":"144Mi"},"requests":{"cpu":"2m","ephemeral-storage":"16Mi","memory":"16Mi"}}},"resources":{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","security":{"maxSize":"2Gi","minFreeDiskSpace":"4Gi","resources":{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}},"retention":"7d","storageClass":"","storageSize":"3Gi"},"storageClass":"","storageSize":"10Gi"}}` | Logs (D-93, D-94): a collector on every node reads what EHOS's own workloads and the applications it deploys write to standard output, and VictoriaLogs in the installation keeps it. A line is attributed to its application and environment from the pod that wrote it, never from what the workload says. The ingress controller's and the cluster's own components' lines are kept as the security logs (D-244); a pod of any other namespace is dropped. |
 | telemetry.collector.goMemLimit | string | `"200MiB"` | Go's soft memory limit, below `resources.limits.memory`, so the garbage collector works before the container is killed. It applies to each of the two collectors. |
 | telemetry.collector.imageName | string | `"docker.io/otel/opentelemetry-collector-contrib:0.162.0@sha256:39923a8e431bd1f57be82411999d389fcfe40857492e4365456d97a4c1f74be6"` | The OpenTelemetry Collector, contrib distribution, pinned by digest: 0.162.0. |
 | telemetry.collector.platformResources | object | `{"limits":{"ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"10m","ephemeral-storage":"16Mi","memory":"48Mi"}}` | Requests and limits of the container of the collector of EHOS's own lines (D-246). It came after the measurement, so its requests are an estimate: it carries EHOS's lines alone, a small part of what the applications' collector carried on the reference installation, and EHOS's requests must fit the minimum server (D-241). Measure it and set its requests from the measurement (#952). Its memory limit is the applications' collector's, above Go's soft limit, so its memory limiter works the same way. No CPU limit (D-241). |
-| telemetry.collector.queue.diskSize | string | `"2Gi"` | The most of each node's disk the collector's queues take together, in `Mi` or `Gi`, at least 256Mi (D-238). A queue holds the lines the store or the destination has not taken yet, in `/var/lib/ehos` on the node, which `ephemeral-storage` does not count; once it is full, its new lines are dropped, and the operator's log says how many. Each queue gets an even share, halved for the storage's own room, with one share left for each collector's compaction: one queue for each of the store's two tenants, and, for the destination, one for each collector's logs and one for the traces. A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside this bound, until a person removes it. A lower value bounds new lines only: a queue that holds more keeps its lines until they are sent, or until a person removes its directory, which loses them. Turning the store off, or taking the destination away, leaves its queues on each node, unsent and outside this bound, and the queues left get a larger share: once the collector runs without it, remove its files from the queue directory under `/var/lib/ehos` on each node, `exporter_otlp_http_applications*` and `exporter_otlp_http_platform*` for the store, `exporter_otlp_http_destination*` for the destination. Each collector has its own directory there, named as its DaemonSet, whose `queue` directory holds the queues (D-246). An upgrade from a release with one collector leaves `exporter_otlp_http_platform*` in `<release>-telemetry-collector/queue`, which no collector sends any more: upgrade while the store is up, so that it holds only the last minutes' lines, which the new collector reads again from the files, and remove it. Where the stores' volumes are on the same disk, as on k3s, leave room there for both stores' `maxSize` and this: a disk the queues fill turns a store read-only. |
+| telemetry.collector.queue.diskSize | string | `"2Gi"` | The most of each node's disk the collector's queues take together, in `Mi` or `Gi`, at least 256Mi (D-238). A queue holds the lines the store or the destination has not taken yet, in `/var/lib/ehos` on the node, which `ephemeral-storage` does not count; once it is full, its new lines are dropped, and the operator's log says how many. Each queue gets an even share, halved for the storage's own room, with one share left for each collector's compaction: one queue for each of the store's three tenants, and, for the destination, one for each collector's logs, one for the security logs and one for the traces. A queue the collector cannot open again is set aside as a `*.backup` file beside it, outside this bound, until a person removes it. A lower value bounds new lines only: a queue that holds more keeps its lines until they are sent, or until a person removes its directory, which loses them. Turning the store off, or taking the destination away, leaves its queues on each node, unsent and outside this bound, and the queues left get a larger share: once the collector runs without it, remove its files from the queue directory under `/var/lib/ehos` on each node, `exporter_otlp_http_applications*`, `exporter_otlp_http_platform*` and `exporter_otlp_http_security*` for the store, `exporter_otlp_http_destination*` for the destination. Each collector has its own directory there, named as its DaemonSet, whose `queue` directory holds the queues (D-246). An upgrade from a release with one collector leaves `exporter_otlp_http_platform*` in `<release>-telemetry-collector/queue`, which no collector sends any more: upgrade while the store is up, so that it holds only the last minutes' lines, which the new collector reads again from the files, and remove it. Where the stores' volumes are on the same disk, as on k3s, leave room there for the three stores' `maxSize` and this: a disk the queues fill turns a store read-only. |
 | telemetry.collector.resources | object | `{"limits":{"ephemeral-storage":"128Mi","memory":"256Mi"},"requests":{"cpu":"23m","ephemeral-storage":"16Mi","memory":"112Mi"}}` | Requests and limits of the container of the collector of the applications' lines. Each node runs two collectors: this one and one for EHOS's own lines, which share no process, memory limit or queue (D-246). The requests are the collector's peak and mean on the reference installation, where it carried EHOS's lines too, no CPU limit (D-241), and the memory limit is kept from before the measurement, above Go's soft limit, until its worst case is worked out (#952). A collector's memory limiter refuses new data at 80% of the memory limit, so a burst loses logs, never the node's memory. `ephemeral-storage` bounds its own logs (#586); its queues are bounded by `queue.diskSize`. |
 | telemetry.collector.stateOwnerImageName | string | `"docker.io/library/busybox:1.38.0-musl@sha256:ea2b9914a16a4ac1981994af97b318f7c7d4db76b580c56177f08bf76f4a0be8"` | The image of the step that hands the node's directory for read offsets to the collector's user (D-96), pinned by digest: busybox 1.38.0 (musl). |
 | telemetry.destination.endpoint | string | `""` | An OTLP/HTTP endpoint that also receives every log line, and the traces workloads send: https, such as `https://otlp.example.com`, or http to a Service in the cluster (`http://collector.observability.svc:4318`), with no credential or query in it. Empty sends nowhere else. The collector may then connect to any address on the endpoint's port, inside the cluster too, or to every port of the Service's namespace, which may not be EHOS's own, `kube-system`, `ehos-ingress`, `cert-manager`, `cnpg-system` or an environment's. When it changes, the lines still queued on the nodes' disks for the old endpoint go to the new one, from each collector's queue directory (D-246). To keep them from it, remove `exporter_otlp_http_destination*` from both `/var/lib/ehos/<release>-telemetry-collector/queue` and `/var/lib/ehos/<release>-telemetry-platform-collector/queue` on each node first; after a rollback to a release with one collector, the second directory stays until a person removes it. |
 | telemetry.destination.secretName | string | `""` | A Secret in ehos-system whose key `authorization` is sent as the destination's `Authorization` header. Empty sends none. |
 | telemetry.enabled | bool | `true` | Collect logs. |
-| telemetry.store.enabled | bool | `true` | Keep the logs in VictoriaLogs in the installation, where EHOS reads them: the applications' lines in one store, set here, and EHOS's own in another, `platform`. With `false`, they go only to `destination`, which must then be set. |
+| telemetry.store.enabled | bool | `true` | Keep the logs in VictoriaLogs in the installation, where EHOS reads them: the applications' lines in one store, set here, EHOS's own in another, `platform`, and the security lines in a third, `security`. With `false`, they go only to `destination`, which must then be set. |
 | telemetry.store.existingSecret | string | `""` | A Secret in ehos-system with three keys, each letters and digits only (D-232): `collector-password`, with which the collector writes, `governance-password`, with which the governance plane reads, and `admin-key`, which only the store reads. Empty generates one on install and reads it back on upgrade, which a render without the cluster (`helm template`, Argo CD) cannot do. After a change, restart the pods that read it: the README's "The log store's credentials" says which. |
-| telemetry.store.imageName | string | `"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d"` | VictoriaLogs, pinned by digest: v1.53.0. Both stores run it. |
+| telemetry.store.imageName | string | `"docker.io/victoriametrics/victoria-logs:v1.53.0@sha256:251121fa882af99b95ba0c230a4a2f412ea602d2698c64a96c58dc9842bb755d"` | VictoriaLogs, pinned by digest: v1.53.0. The three stores run it. |
 | telemetry.store.maxSize | string | `"8Gi"` | Once the store's own data passes this size, a whole number of `Mi`, `Gi` or `Ti`, its oldest days are dropped (D-233). The limit is soft (D-94): it is checked every few seconds and the last two days are always kept, so keep it below the volume's size. On k3s a volume's size is not enforced, so this limit is what keeps the store within it. |
 | telemetry.store.platform.maxSize | string | `"4Gi"` | Once the data of EHOS's own store passes this size, a whole number of `Mi`, `Gi` or `Ti`, its oldest days are dropped, except the last two. Keep it below `storageSize`. |
 | telemetry.store.platform.resources | object | `{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the container of EHOS's own store, as the applications' store's: that store held EHOS's lines too when the reference installation was measured. No CPU limit (D-241). Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs. |
@@ -751,4 +833,9 @@ Kubernetes: `>=1.33.0-0`
 | telemetry.store.proxy.resources | object | `{"limits":{"ephemeral-storage":"64Mi","memory":"144Mi"},"requests":{"cpu":"2m","ephemeral-storage":"16Mi","memory":"16Mi"}}` | Requests and limits of the proxy's container: its peak and its mean on the reference installation, a memory limit 128Mi above the request, and no CPU limit (D-241). It keeps nothing: each line written and read passes through it. |
 | telemetry.store.resources | object | `{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the store's container. The memory request is at least its peak on the reference installation. VictoriaLogs sizes its caches from the limit, so its memory grows toward it with the data it holds and the queries it answers: the limit is kept from before the measurement, above D-241's rule, until its worst case is worked out (#952). No CPU limit (D-241). Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs (#586). |
 | telemetry.store.retention | string | `"7d"` | How long logs are kept, at least a day: `7d`, `4w`, `48h`. |
+| telemetry.store.security.maxSize | string | `"2Gi"` | Once the data of the security store passes this size, a whole number of `Mi`, `Gi` or `Ti`, its oldest days are dropped, except the last two. Keep it below `storageSize`. |
+| telemetry.store.security.minFreeDiskSpace | string | `"4Gi"` | The security store takes no new line while its volume's filesystem has less free than this, a whole number of `Mi`, `Gi` or `Ti`. On k3s's own storage class that filesystem is the node's disk. The store always keeps its last two days, so a flood of requests from the internet stops here rather than fill the disk that EHOS's databases use. On a class that gives the volume a disk of its own, set it below `storageSize` less `maxSize`, or the store takes no line: the chart refuses such values for a class other than k3s's own, the cluster's default included. Rendered without the cluster, it cannot see the default. |
+| telemetry.store.security.resources | object | `{"limits":{"ephemeral-storage":"128Mi","memory":"512Mi"},"requests":{"cpu":"3m","ephemeral-storage":"16Mi","memory":"64Mi"}}` | Requests and limits of the security store's container, as the applications' store's, which held every line when the reference installation was measured. No CPU limit (D-241). Its data is on its volume; `ephemeral-storage` bounds what else it writes to the node's disk, its own logs. |
+| telemetry.store.security.retention | string | `"7d"` | How long the security lines are kept, at least a day: `7d`, `4w`, `48h`. |
+| telemetry.store.security.storageSize | string | `"3Gi"` | The size of the security store's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |
 | telemetry.store.storageSize | string | `"10Gi"` | The size of the store's volume, and its storage class; empty uses the cluster's default. The volume is kept when the release is uninstalled. |

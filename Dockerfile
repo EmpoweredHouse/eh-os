@@ -1,9 +1,9 @@
 # This file is based on these images:
 #
 #   - https://hub.docker.com/r/hexpm/elixir/tags - for the builder image
-#     E.g.: docker.io/hexpm/elixir:1.20.4-erlang-28.5.0.7-debian-trixie-20260918-slim
-#   - https://hub.docker.com/_/debian/tags?name=trixie-20260918-slim - for the runner image
-#     E.g.: docker.io/debian:trixie-20260918-slim
+#     E.g.: docker.io/hexpm/elixir:1.20.5-erlang-28.5.0.11-debian-trixie-20261218-slim
+#   - https://hub.docker.com/_/debian/tags?name=trixie-20261218-slim - for the runner image
+#     E.g.: docker.io/debian:trixie-20261218-slim
 #
 # Find builder and runner images on Docker Hub or on Hex's Build Server (Bob).
 # We recommend using Bob's Web UI to find recent tags:
@@ -17,15 +17,15 @@
 #
 # For finding packages in Debian, search on https://packages.debian.org/.
 
-ARG ELIXIR_VERSION=1.20.4
-ARG OTP_VERSION=28.5.0.7
-ARG DEBIAN_VERSION=trixie-20260918-slim
+ARG ELIXIR_VERSION=1.20.5
+ARG OTP_VERSION=28.5.0.11
+ARG DEBIAN_VERSION=trixie-20261218-slim
 
 # Base images are pinned by digest as well as tag, so a rebuilt tag cannot change what the image
 # starts from; Renovate proposes updates. The final stage then takes Debian's security fixes, so
 # the image's packages also depend on when it is built. Versions match .tool-versions.
-ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}@sha256:054db070dfce54b30e6c97f8cf2a44b4885865d1129bfce9984d20c1dcfa6b4b"
-ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a"
+ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}@sha256:93c8c060022d62216a6b3956b959b8b5db5604d85716c45df7db1f373a9b2289"
+ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979"
 
 FROM ${BUILDER_IMAGE} AS builder
 

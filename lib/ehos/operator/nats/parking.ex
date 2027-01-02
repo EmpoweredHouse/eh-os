@@ -50,6 +50,7 @@ defmodule Ehos.Operator.Nats.Parking do
   in the status for 100 of each such number of passes.
   """
 
+  alias Ehos.Clock
   alias Ehos.Operator.Nats.JetStream
   alias Ehos.Operator.Nats.Streams
 
@@ -78,8 +79,8 @@ defmodule Ehos.Operator.Nats.Parking do
                "again. Drop the message."
   @before_grant "The message was published before the grant of the consumer that would take it, " <>
                   "so the operator does not deliver it again. Drop the message."
-  @grant_unknown "The operator does not know yet since when the grant of the consumer is in " <>
-                   "force, or when NATS made the consumer, so the message waits."
+  @grant_unknown "The operator does not know yet since when the consumer has its grant, or " <>
+                   "when NATS made the consumer, so the message waits."
   # #2289: the most applications whose parked messages the status counts. Each count is an
   # application's name, at most 63 bytes, and its number: 256 of them add about 25 KB to the
   # object, within what `Ehos.Operator.Nats.Delivery.recorded/0` leaves free.
@@ -313,7 +314,7 @@ defmodule Ehos.Operator.Nats.Parking do
   defp late?(%{deadline: deadline}), do: past?(deadline)
 
   defp past?(nil), do: false
-  defp past?(deadline), do: System.monotonic_time(:millisecond) >= deadline
+  defp past?(deadline), do: Clock.current().monotonic_ms() >= deadline
 
   defp late(pass), do: %{pass | late?: true, halted: true}
 

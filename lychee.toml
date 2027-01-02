@@ -5,9 +5,9 @@ exclude = [
   "^https?://[a-z0-9.-]+\\.localhost",
   # Illustrative hosts in the specification.
   "^https?://registry\\.example\\.com",
-  # This repository is private until it is opened; anonymous requests to it return 404.
+  # This repository's own pages are thousands of issue and pull request links, which GitHub limits.
   "^https://github\\.com/EmpoweredHouse/eh-os(\\.git)?([/#?]|$)",
-  # So is the first client application, which the plans cite by pull request.
+  # Private: the first client application, which the plans cite by pull request.
   "^https://github\\.com/EmpoweredHouse/ehos-ledger",
   # ehos_contract's address before its rename, which older records cite: GitHub does not forward
   # its issue and file addresses to a reader who is not signed in.
@@ -45,6 +45,10 @@ exclude = [
   # www.erlang.org answers with a certificate for *.netlify.app, which lychee cannot verify; once it
   # answers with its own again, this line leaves (#2396).
   "^https://www\\.erlang\\.org/",
+  # web.archive.org timed out on GitHub's runners or refused their connection 7 times from 29 to 31
+  # December 2026 (#2850). A snapshot there does not change, so a link that worked once needs no
+  # further check: open a new one by hand. The research on open-core editions cites one.
+  "^https://web\\.archive\\.org/",
 ]
 # `.changes/ehos/` holds a version's released notes, whose links are relative to CHANGELOG.md, where
 # a release merges them and where they are checked (D-205).
@@ -62,3 +66,9 @@ max_retries = 3
 # that answers 502, 503 or 504 for good passes, and the anchor of a link that answers one of them
 # goes unchecked in that run.
 accept = ["200..=299", "429", "502..=504"]
+# A site that does not answer in time is slow or down, which says nothing about the link, and the 3
+# retries above have already been spent on it (#2850). The job's summary still lists each timeout. A
+# page that answers 404 still fails, and so does a refused connection, which lychee counts as an
+# error. The cost: a wrong address or anchor on a site that times out goes unchecked in that run, and
+# a site that never answers again passes in every run.
+accept_timeouts = true

@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md), [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md), [D-172](../../adr/0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md), [D-174](../../adr/0174-the-operator-deletes-on-its-own-only-an-ephemeral-environment-s-namespace-and-leaves-a-production-one-whose-object-is-gone-to-a-person.md)
+**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-57](../../adr/0057-several-production-environments-and-resources-apart.md), [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-101](../../adr/0101-a-teardown-deletes-cluster-objects-after-it-commits-keeps-a-schema-s-name-until-its-data-is-gone-and-the-operator-drops-only-what-is-plainly-ephemeral.md), [D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md), [D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-172](../../adr/0172-the-operator-ties-an-environment-s-namespace-to-its-object-s-uid-and-deletes-a-namespace-whose-object-is-gone.md), [D-174](../../adr/0174-the-operator-deletes-on-its-own-only-an-ephemeral-environment-s-namespace-and-leaves-a-production-one-whose-object-is-gone-to-a-person.md), [D-271](../../adr/0271-ehos-s-pods-wait-for-room-rather-than-evict-an-application-s-pod-and-a-part-with-two-or-more-replicas-is-rolled-one-pod-at-a-time.md)
 
 **Known gaps:** [G-22](../../ADR.md#g-22)
 
@@ -52,8 +52,17 @@ There is no third type: no permanent staging environment.
   gives a workload's pods their class from the environment's object, and an admission policy
   refuses a pod in an environment that names EHOS's own
   ([`operator-admission.yaml`](../../../deploy/charts/ehos/templates/operator-admission.yaml)).
-  Priority makes no room the server does not have: a pod of EHOS's that does not fit even then
-  still waits. The controllers the installation brings beside EHOS, cert-manager, trust-manager
+  Priority makes no room the server does not have. A pod of EHOS's that rolls, made
+  beside the pod it replaces, waits for room and evicts nothing; a pod made only once its old one
+  is gone, such as a database's or OpenBao's, still evicts a workload's pod to take its room back, as
+  [D-271](../../adr/0271-ehos-s-pods-wait-for-room-rather-than-evict-an-application-s-pod-and-a-part-with-two-or-more-replicas-is-rolled-one-pod-at-a-time.md) decides
+  ([#3081](https://github.com/EmpoweredHouse/eh-os/issues/3081)). Nor does it decide alone when
+  memory runs low: the kubelet first evicts pods that use
+  more than they request, EHOS's own among them, and priority orders only the pods on each side of
+  that line. It never evicts a pod of Kubernetes' critical classes: the ingress controller and the
+  controllers below
+  ([D-241](../../adr/0241-each-pod-requests-what-ehos-measurably-uses-a-limit-caps-one-pod-k3s-keeps-memory-of-its-own-and-an-installation-needs-130-of-the-measured-peak.md)).
+  The controllers the installation brings beside EHOS, cert-manager, trust-manager
   and CloudNativePG's operator, run as `system-cluster-critical`, above EHOS's own class, with
   requests of their own, so no pod of EHOS's evicts one it depends on
   ([EmpoweredHouse/ehos-tools#500](https://github.com/EmpoweredHouse/ehos-tools/issues/500),
@@ -82,7 +91,7 @@ refused, an expiry included.
 **A production environment** is removed only by someone holding `ehos.environment.remove_production`,
 which only the administrator of the whole platform holds ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)), and only once nothing names it:
 no role binding, no version of a manifest in force, no resource binding, no deployment that may be in
-force ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)), no secret ([#503](https://github.com/EmpoweredHouse/eh-os/issues/503)), and no promotion waiting ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+force ([D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md)), no secret ([#503](https://github.com/EmpoweredHouse/eh-os/issues/503)), no mapped domain ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)), and no promotion waiting ([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
 
 **An application's ephemeral environment** is taken down whole ([D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md)), by a person who may deploy
 the application, by its pipeline, or by EHOS when it expires:
@@ -110,9 +119,9 @@ cluster restore, is left for an installation administrator, and the operator log
 administrator deletes it, or gives it the new object's uid, and the operator takes it over
 ([D-174](../../adr/0174-the-operator-deletes-on-its-own-only-an-ephemeral-environment-s-namespace-and-leaves-a-production-one-whose-object-is-gone-to-a-person.md)).
 
-An ephemeral environment made before ephemeral environments belonged to an application, or by the
-release command, belongs to none. It is removed by someone holding `ehos.environment.manage` for the
-whole platform, only once nothing names it, and it never expires.
+An ephemeral environment that the release command makes belongs to no application. Someone holding
+`ehos.environment.manage` for the whole platform removes it, and it is taken down whole. It expires
+as any other does ([D-133](../../adr/0133-an-ephemeral-environment-of-no-application-is-taken-down-whole-by-whoever-holds-ehos-environment-manage-and-expires-like-any-other.md)).
 
 Production's data is guarded by EHOS's code twice: the governance plane never asks for it to be
 dropped, and the operator refuses to drop it. The drop itself is a job the operator runs, as the

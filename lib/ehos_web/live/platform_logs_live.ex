@@ -2,7 +2,8 @@ defmodule EhosWeb.PlatformLogsLive do
   @moduledoc """
   The installation's tab Logs (D-223), at `/installation/logs`. It shows EHOS's own logs (D-93,
   D-102): its governance plane's, its operator's and the rest of `ehos-system`'s, for whoever holds
-  `ehos.platform_telemetry.read` at the whole platform. The page is `EhosWeb.LogsPage`'s, which
+  `ehos.platform_telemetry.read` at the whole platform. The security logs are a page beside it
+  (`EhosWeb.SecurityLogsLive`). The page is `EhosWeb.LogsPage`'s, which
   reads as the API does.
   """
 
@@ -12,7 +13,7 @@ defmodule EhosWeb.PlatformLogsLive do
   on_mount {EhosWeb.ObjectHooks, :installation}
 
   import EhosWeb.InstallationComponents
-  import EhosWeb.LogsPage, only: [logs: 1]
+  import EhosWeb.LogsPage, only: [logs: 1, logs_source: 1]
 
   alias Ehos.Telemetry
   alias EhosWeb.LogsPage
@@ -22,6 +23,7 @@ defmodule EhosWeb.PlatformLogsLive do
     ~H"""
     <Layouts.app flash={@flash} current_scope={@current_scope} navigation={@navigation}>
       <.installation_frame object={@object} active="logs" />
+      <.logs_source :if={@both_sources} active={:platform} />
 
       <.logs
         form={@form}
@@ -46,7 +48,13 @@ defmodule EhosWeb.PlatformLogsLive do
   end
 
   @impl true
-  def mount(_params, _session, socket), do: {:ok, LogsPage.mount(socket, :platform)}
+  # The link to the other source only where this person reads both.
+  def mount(_params, _session, socket) do
+    socket = LogsPage.mount(socket, :platform)
+
+    {:ok,
+     assign(socket, :both_sources, Telemetry.security_readable?(socket.assigns.current_scope))}
+  end
 
   @impl true
   # Read once the page is connected, so a reading is read and recorded once.

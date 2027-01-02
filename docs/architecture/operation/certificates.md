@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-10.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)
+**Records:** [D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md), [D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-162](../../adr/0162-the-governance-plane-checks-the-company-s-dns-records-at-its-name-servers-over-port-53-of-public-addresses-learns-their-values-from-the-installer-and-lists-the-addresses-certificates.md), [D-170](../../adr/0170-a-postgresql-database-outside-the-installation-is-a-resource-the-chart-lists-provisioned-by-a-job-as-a-managing-role-that-is-no-superuser-and-reached-only-at-the-address-ranges-the-chart-names.md), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md), [D-240](../../adr/0240-ehos-and-its-applications-require-channel-binding-on-a-database-login-and-a-database-outside-the-installation-can-lower-it.md)
 
 **Known gaps:** [G-19](../../ADR.md#g-19)
 
@@ -15,10 +15,10 @@ installation issued itself, from certificate authorities each kept for one purpo
 the addresses people reach on an installation at a host of the company's own with public
 certificates. There a public ACME authority, Let's Encrypt, signs the console's address, every
 application's address and each [mapped domain](../glossary.md), and a browser trusts them with no
-step of its own ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). cert-manager issues the data's and OpenBao's, and the installation's own
+step of its own ([D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). cert-manager issues the data's, OpenBao's, the data gateway's and NATS's, and the installation's own
 where the installation has no public certificates; CloudNativePG makes its own. trust-manager
 copies the data authority's public certificate into every environment, with the installation's or,
-on an installation with public certificates, Let's Encrypt's root certificates; the
+on an installation with public certificates, Let's Encrypt's root certificates, and NATS's into EHOS's namespace; the
 others are mounted from where they are kept ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)).
 
 ## The authorities
@@ -29,6 +29,8 @@ others are mounted from where they are kept ([D-59](../../adr/0059-cert-manager-
 | **The installation's own** | Where the installation has no public certificates, the console's address, and each application's address in each environment ([D-45](../../adr/0045-local-cluster-serves-ehos-over-tls.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)) | People's browsers and `ehosctl`, once they trust it; workloads, which are given it |
 | **The data authority** | The certificate of each PostgreSQL instance that holds applications' data ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md)) | Workloads, which verify their database with it |
 | **OpenBao's own** | OpenBao's server certificate | The governance plane and the operator |
+| **The data gateway's** | The data gateway's certificate and the internal listener's, and nothing else ([`gateway.yaml`](../../../deploy/charts/ehos/templates/gateway.yaml), [D-181](../../adr/0181-the-data-gateway-s-certificate-comes-from-a-ca-the-chart-makes-which-ehosctl-keeps-from-its-first-login-as-it-keeps-the-data-ca.md)) | `ehosctl`, which keeps it from a person's first login; the data gateway and the MCP server, for the internal listener; its key is kept in EHOS's namespace |
+| **NATS's**, where events run | The NATS server's certificate, and nothing else ([`events-nats-ca.yaml`](../../../deploy/charts/ehos/templates/events-nats-ca.yaml), [D-206](../../adr/0206-events-between-applications-travel-over-nats-jetstream-which-the-chart-installs-through-a-bus-proxy-of-each-application-s-own-that-holds-its-credential-and-checks-what-it-publishes.md)) | The operator and the bus proxies; its key is kept in cert-manager's namespace |
 | **CloudNativePG's**, for EHOS's own database when the chart runs it | Its server certificate, and the replication certificate it admits, which reaches all of EHOS's data ([D-30](../../adr/0030-distribution-chart-waits-and-encrypts.md)) | The governance plane; its key is kept in EHOS's namespace |
 | **CloudNativePG's**, one per data instance | The replication certificate the instance admits, which reaches all of its data | The instance; its key is kept in the data's namespace |
 
@@ -101,8 +103,9 @@ Whoever holds a database's own server key can relay a login even at `require`.
 
 - The authorities' private keys are Kubernetes secrets, in cert-manager's namespace, EHOS's own or
   the data's. Neither the governance plane nor the operator reads them; cert-manager's controller
-  reads every one of them, cert-manager and trust-manager the keys in cert-manager's namespace, and
-  CloudNativePG's operator the keys of the authorities it made
+  reads every one of them, and trust-manager the keys in cert-manager's namespace. cert-manager's
+  cainjector and CloudNativePG's operator can read them too, as every secret in the cluster
+  ([others who reach as far](../cross-cutting/governance-plane-trust.md#others-who-reach-as-far))
   ([D-59](../../adr/0059-cert-manager-issues-and-trust-manager-copies-the-data-ca.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md)). The client authority's key alone reaches all of an instance's data.
 - Anyone the cluster lets make an issuer in cert-manager's namespace, or an issuer for the whole
   cluster, can sign with the data authority, or with the installation's own within its name
@@ -147,8 +150,8 @@ installation's ([`application-https.yaml`](../../../deploy/charts/ehos/templates
 switch for it must be turned off; then, or where TLS ends at a proxy in front, that controller or
 proxy must do both, or the application does. For applications, TLS ends at
 the ingress controller.
-From there to each workload and to the console, from a workload
-to the log collector, from the collector and the governance plane to the log store's proxy and on
+From there to each workload and to the MCP server, from a workload
+to its bus proxy, to a utility service and to the log collector, from the collector and the governance plane to the log store's proxy and on
 to the store, and from the
 collector to a destination for traces bound inside the cluster over HTTP, traffic is plain HTTP, the
 log store's passwords and the destination's credential included. On one server it never leaves the
@@ -157,9 +160,8 @@ machine; on several it would cross the network
 
 ## What stays interim
 
-- **A server's addresses warn.** No installation has public certificates yet. An installation on
-  a server uses its own authority and a name derived from the server's address. A browser warns
-  until a person trusts that authority
+- **A server's addresses warn.** An installation at a name derived from its server's address
+  uses its own authority. A browser warns until a person trusts that authority
   ([D-79](../../adr/0079-ehos-is-installed-into-any-cluster-from-a-workstation-by-the-code-that-installs-the-local-one.md)).
   The chart asks the public ACME authority above for the console's and the addresses'
   certificates, from two accounts, and its admission holds each account to its names, as a test
@@ -169,7 +171,9 @@ machine; on several it would cross the network
   a new installation, with the DNS server it proves the console's address through, once the
   company's records are at its name servers
   ([EmpoweredHouse/ehos-tools#828](https://github.com/EmpoweredHouse/ehos-tools/pull/828),
-  [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)); no server has run it yet. The
+  [#1236](https://github.com/EmpoweredHouse/eh-os/issues/1236)). Two production
+  installations run under public certificates, each with an application at a mapped domain
+  ([#1488](https://github.com/EmpoweredHouse/eh-os/issues/1488)). The
   governance plane checks the same records at the company's name servers each day and when a
   person asks, and the console shows each with its state and what to change, so a record removed
   is seen before a renewal fails; how it reaches those name servers and the addresses'
@@ -184,8 +188,9 @@ machine; on several it would cross the network
   console certificate is never issued leave the old host served
   ([#1301](https://github.com/EmpoweredHouse/eh-os/issues/1301)). The governance plane gives a
   mapped domain to the cluster once its DNS agrees, and withdraws one whose issuance failed, so
-  cert-manager's backoff spends no more of Let's Encrypt's limits; no test issues a mapped domain's
-  certificate yet ([#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371)). Admission holds
+  cert-manager's backoff spends no more of Let's Encrypt's limits. A test against Let's Encrypt's
+  test server maps a domain and gets its certificate
+  ([`mapped_domain_flow_test.exs`](../../../test/cluster/mapped_domain_flow_test.exs)). Admission holds
   the addresses' account to the allowed domains beside the addresses' names
   ([plan](../../plans/an-installation-at-the-company-s-domain.md)). That DNS server answers the internet on port 53, with no
   rate limit of its own, and every address the public authority signs, an ephemeral environment's

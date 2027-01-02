@@ -182,4 +182,32 @@ defmodule EhosWeb.LogControllerTest do
                {:forbidden, "ehos.platform_telemetry.read", "at the whole platform"}
              )
   end
+
+  # D-244: the security tenant, read with a right of its own, which the platform operator lacks.
+  test "reads the security lines at the whole platform only", c do
+    stub_log_store([
+      %{"_time" => "2026-10-13T10:00:00Z", "_msg" => "", "ClientHost" => "203.0.113.7"}
+    ])
+
+    assert %{"source" => "security", "lines" => [%{"fields" => %{"ClientHost" => "203.0.113.7"}}]} =
+             c.conn
+             |> as(c.administrator)
+             |> get(~p"/api/v1/platform/security-logs")
+             |> json_response(200)
+
+    assert_received {:log_store, :query, :security, %{"ehos.source" => "security"}, _logsql}
+
+    stub_log_store_unasked()
+
+    assert %{"message" => message} =
+             c.conn
+             |> as(c.reader)
+             |> get(~p"/api/v1/platform/security-logs")
+             |> json_response(403)
+
+    assert message ==
+             LogsPage.refusal(
+               {:forbidden, "ehos.security_telemetry.read", "at the whole platform"}
+             )
+  end
 end

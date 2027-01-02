@@ -107,8 +107,12 @@ defmodule Ehos.Cluster.ControllerAccessTest do
     {"create", "nodes", [subresource: "proxy"]}
   ]
 
-  # Asked in EHOS's namespace alone, where the keys that sign credentials are.
-  @in_ehos_system [{"get", "secrets", [name: "ehos-governance-signing-keys"]}]
+  # Asked in EHOS's namespace alone, where the keys that sign credentials and the key that encrypts
+  # the secrets of second factors are.
+  @in_ehos_system [
+    {"get", "secrets", [name: "ehos-governance-signing-keys"]},
+    {"get", "secrets", [name: "ehos-governance-second-factor-key"]}
+  ]
 
   # k3s's HelmChart installs its chart into the namespace it names, from a Job that runs as a
   # `helm-` account bound to cluster-admin: whoever may write one in any namespace may make a pod

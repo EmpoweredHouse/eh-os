@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-4.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-10](../../ADR.md#d-10), [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md), [D-131](../../adr/0131-opening-the-console-is-a-capability-bound-to-everyone-invited-into-the-installation-and-to-no-one-a-process-brought-in-through-an-application.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)
+**Records:** [D-10](../../ADR.md#d-10), [D-15](../../ADR.md#d-15), [D-31](../../adr/0031-roles-and-the-union-credential.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-82](../../adr/0082-only-the-people-who-deploy-and-run-the-platform-see-its-environments-and-resources.md), [D-102](../../adr/0102-an-application-s-logs-are-read-through-a-role-of-their-own-bound-per-application-and-the-platform-operator-reads-only-ehos-s-own.md), [D-103](../../adr/0103-an-application-s-secrets-are-managed-through-a-capability-of-their-own-held-by-its-administrators-and-a-secret-in-use-is-not-deleted.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-119](../../adr/0119-approving-a-promotion-that-puts-another-authority-in-force-needs-the-right-to-register-it-and-it-waits-only-for-whoever-holds-both.md), [D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md), [D-131](../../adr/0131-opening-the-console-is-a-capability-bound-to-everyone-invited-into-the-installation-and-to-no-one-a-process-brought-in-through-an-application.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md), [D-267](../../adr/0267-a-person-changes-at-most-100-roles-a-day-through-one-application-and-the-platform-s-administrators-are-mailed-when-many-change.md)
 
 <!-- /generated -->
 
@@ -58,8 +58,8 @@ A **role binding** joins a principal, a role and a scope:
 - an **application role** is bound in one application, in one environment, so holding it in a
   non-production environment gives nothing in production;
 - a **platform role** is bound at the whole platform, at one application, or at one application in
-  one environment; the role that only reads the people directory is bound at the whole platform
-  only.
+  one environment. Some are held to one scope (`Ehos.Authority`): `ehos.people_reader` and
+  `ehos.member` to the whole platform, and `ehos.data_writer` to one application in one environment.
 
 A role binding to the whole platform holds everywhere, one to an application holds in each of its
 environments, and one to an environment holds only there. `ehos.data.read` and `ehos.data.write` in a production environment hold only from a role binding
@@ -117,16 +117,22 @@ from an environment template does not count for this ([#1359](https://github.com
 it is in, as any change of authority is. EHOS checks each grant on the person's own credential,
 presented by the application's workload ([credentials](credentials-and-keys.md)), so the person
 decides and the application alone grants nothing; only roles the rule names, of that application,
-in that environment, and the same rule takes them away again. The person granted is invited by
+in that environment, and the same rule takes them away again. One person changes a bounded number of
+roles this way in a day, and the platform's administrators are told when many change
+([D-267](../../adr/0267-a-person-changes-at-most-100-roles-a-day-through-one-application-and-the-platform-s-administrators-are-mailed-when-many-change.md)), since EHOS cannot tell the person's own change from one that a
+compromised application makes in their name. The person granted is invited by
 mail only, since a sign-in link must never pass through the application, and an installation that
 sends no mail refuses the grant. A binding made this way keeps the rule and the application it
 came through, and is shown so wherever bindings are listed; it is never made from the terminal,
 which only shows it ([#798](https://github.com/EmpoweredHouse/eh-os/issues/798)). Scope values on
 such a grant wait for D-40.
 
-Approving a promotion is separate from deploying it: by default the person who deployed the
-candidate, or who asked for the promotion, cannot approve it, and an agent never does
-([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)). An installation can turn off the first rule, never the second.
+Approving a promotion is separate from deploying it, and an agent never does it
+([D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)).
+An installation can turn on [four eyes](../operation/promotion.md#four-eyes). Then the person who
+deployed the candidate, or who asked for the promotion, cannot approve it. It is off in a new
+installation
+([D-128](../../adr/0128-four-eyes-on-promotions-is-off-unless-an-installation-turns-it-on-and-an-installation-that-had-it-keeps-it.md)).
 
 ## Where the detail is
 

@@ -1,24 +1,5 @@
 # Individual Contributor License Agreement
 
-<!--
-DRAFT for the lawyer's review. Adapted from the Apache Software Foundation's Individual Contributor
-License Agreement V2.2 (https://www.apache.org/licenses/icla.pdf). What changed from it:
-- The party is the licensor of eh-os, not the Foundation, and the nonprofit promise is gone.
-- Section 1 limits the Work to eh-os, so that a contribution to ehos-tools or ehos_contract stays
-  under the Apache License 2.0 alone.
-- Section 2 says that the licensor may distribute a Contribution under the Elastic License 2.0,
-  under other licenses and under commercial terms.
-- Section 4 drops the ICLA's third option, "or that your employer has executed a separate Corporate
-  CLA", since no corporate agreement exists yet (question 5).
-- A contributor signs through the CLA check of the pull request (CLA Assistant), not on paper.
-- Section 9 names the governing law, which the lawyer decides.
-Open for the lawyer: a license or an assignment, and a separate corporate agreement (question 5);
-the governing law; whether contributors need a privacy notice for the record that CLA Assistant
-keeps (with an access token of each signer's GitHub account), and a regular export of that record to
-EmpoweredHouse. CLA Assistant shows the text from a GitHub Gist: the Gist must stay equal to this
-file.
--->
-
 Thank you for your interest in EHOS. To make clear which rights come with a Contribution, the
 company named below as "EmpoweredHouse" must have this Contributor License Agreement ("Agreement"),
 accepted by each Contributor, before it merges a Contribution to the eh-os repository. This
@@ -65,15 +46,18 @@ You as "Not a Contribution."
 
 ## 2. Grant of Copyright License
 
-Subject to the terms and conditions of this Agreement, You hereby grant to EmpoweredHouse and to
-recipients of software distributed by EmpoweredHouse a perpetual, worldwide, non-exclusive,
-no-charge, royalty-free, irrevocable copyright license to reproduce, prepare derivative works of,
-publicly display, publicly perform, sublicense, and distribute Your Contributions and such
-derivative works.
+Subject to the terms and conditions of this Agreement, You hereby grant to EmpoweredHouse a
+perpetual, worldwide, non-exclusive, no-charge, royalty-free, irrevocable copyright license to use,
+reproduce, modify, prepare derivative works of, publicly display, publicly perform, make available,
+sublicense, and distribute Your Contributions and such derivative works.
 
 This license lets EmpoweredHouse distribute Your Contributions, and derivative works of them, under
 the Elastic License 2.0, under any other license, and under commercial terms, as EmpoweredHouse
 decides.
+
+If the license in this section is not effective or ends for any reason, You waive, and agree not to
+assert, any claim against EmpoweredHouse, and against any person who receives Your Contributions
+from EmpoweredHouse, for a use of Your Contributions that this section covers.
 
 ## 3. Grant of Patent License
 
@@ -128,8 +112,8 @@ would make these representations inaccurate in any respect.
 
 ## 9. Governing law
 
-[GOVERNING LAW: the law and the courts that the lawyer names. A placeholder until the lawyer's
-review.]
+This Agreement is governed by the laws of the State of Delaware, USA. Its conflict of laws rules do
+not apply.
 
 ---
 

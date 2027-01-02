@@ -787,18 +787,98 @@ defmodule Ehos.DeploymentDecisionsTest do
       mock_apply_deployment_reported()
 
       {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
-      assert preview.people == %{adds: true}
+
+      assert preview.people ==
+               %{list: :company, capabilities: nil, added: [:list], adds: true}
+
       assert preview.authority == "unchanged"
 
       assert {:ok, _deployment} = deploy(c.admin, c.target, reading())
       assert_received {:deployment, %{"people" => "read"}, _states}
 
       {:ok, again} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
-      assert again.people == %{adds: false}
+      assert again.people == %{list: :company, capabilities: nil, added: [], adds: false}
 
       # Dropping it is said too: the authority digest does not show it.
       {:ok, without} = Deployments.preview(c.admin, c.target, Jason.encode!(v2()))
       assert without.people == %{removes: true}
+    end
+
+    defp in_parts(people) do
+      v2()
+      |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+      |> put_in(["needs", "people"], people)
+    end
+
+    @tag evidence: "D-259"
+    test "in parts is previewed with both, a wider list and the check as additions", c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+
+      asked = in_parts(%{"list" => "application"})
+      {:ok, first} = Deployments.preview(c.admin, c.target, Jason.encode!(asked))
+      assert first.refusals == []
+      assert first.people == %{list: :application, capabilities: nil, added: [:list], adds: true}
+
+      {:ok, _deployment} = deploy(c.admin, c.target, asked)
+
+      assert_received {:deployment,
+                       %{"people" => "read", "peopleAccess" => %{"list" => "application"}},
+                       _states}
+
+      for {people, shown} <- [
+            {%{"list" => "application"},
+             %{list: :application, capabilities: nil, added: [], adds: false}},
+            {%{"list" => "application", "capabilities" => "check"},
+             %{list: :application, capabilities: :check, added: [:capabilities], adds: true}},
+            {%{"list" => "company"},
+             %{list: :company, capabilities: nil, added: [:list], adds: true}},
+            {%{"list" => "company", "capabilities" => "check"},
+             %{list: :company, capabilities: :check, added: [:list, :capabilities], adds: true}}
+          ] do
+        {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(in_parts(people)))
+        assert preview.people == shown
+      end
+
+      {:ok, without} = Deployments.preview(c.admin, c.target, Jason.encode!(v2()))
+      assert without.people == %{removes: true}
+    end
+
+    # `people: read` asks for the whole company, so only what is wider than that is an addition.
+    @tag evidence: "D-259"
+    test "in parts over one that asks people: read is previewed as adding only the check", c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+
+      {:ok, _deployment} = deploy(c.admin, c.target, reading())
+      assert_received {:deployment, %{"people" => "read"} = spec, _states}
+      refute Map.has_key?(spec, "peopleAccess")
+
+      for {people, shown} <- [
+            {%{"list" => "company", "capabilities" => "check"},
+             %{list: :company, capabilities: :check, added: [:capabilities], adds: true}},
+            {%{"list" => "company"},
+             %{list: :company, capabilities: nil, added: [], adds: false}},
+            {%{"list" => "application"},
+             %{list: :application, capabilities: nil, added: [], adds: false}}
+          ] do
+        {:ok, preview} = Deployments.preview(c.admin, c.target, Jason.encode!(in_parts(people)))
+        assert preview.people == shown
+      end
+    end
+
+    @tag evidence: "D-259"
+    test "as people: read over one that asks in parts adds only a wider list", c do
+      mock_apply_application_reported()
+      mock_apply_deployment_reported()
+
+      {:ok, _deployment} = deploy(c.admin, c.target, in_parts(%{"list" => "application"}))
+      {:ok, wider} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
+      assert wider.people == %{list: :company, capabilities: nil, added: [:list], adds: true}
+
+      {:ok, _deployment} = deploy(c.admin, c.target, in_parts(%{"list" => "company"}))
+      {:ok, same} = Deployments.preview(c.admin, c.target, Jason.encode!(reading()))
+      assert same.people == %{list: :company, capabilities: nil, added: [], adds: false}
     end
   end
 

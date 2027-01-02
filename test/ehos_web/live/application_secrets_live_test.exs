@@ -52,7 +52,7 @@ defmodule EhosWeb.ApplicationSecretsLiveTest do
 
     assert has_element?(view, "#no-secrets")
     # #758: what setting one does to what runs, in production too.
-    assert has_element?(view, "#secrets-explained", "restarts the deployments in force here")
+    assert has_element?(view, "#secrets-explained", "restarts the current deployments here")
     assert has_element?(view, "#secrets-explained", "No promotion is necessary")
 
     # D-223: the form opens under the head of the card, and the list stays.

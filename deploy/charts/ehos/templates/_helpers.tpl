@@ -33,7 +33,7 @@ app.kubernetes.io/component: {{ .component }}
 {{- end -}}
 
 {{- /*
-D-143 (#1039): the name of the PriorityClass `for` names, platform, production or ephemeral
+D-143 (#1039): the name of the PriorityClass `for` names, platform, platform-waits (D-271), production or ephemeral
 (templates/priority-classes.yaml).
 */ -}}
 {{- define "ehos.priorityClass" -}}
@@ -107,6 +107,15 @@ means the generated one.
 */}}
 {{- define "ehos.signingKeysSecret" -}}
 {{- dig "signingKeys" "existingSecret" "" .Values.governance | default (printf "%s-signing-keys" (include "ehos.name" (dict "context" . "component" "governance"))) -}}
+{{- end -}}
+
+{{/*
+The secret holding the key that encrypts the secrets of second factors (D-257): the one the company
+names, or the one the chart generates. The value is missing under `--reuse-values` from before it
+existed, which means the generated one.
+*/}}
+{{- define "ehos.secondFactorKeySecret" -}}
+{{- dig "secondFactorKey" "existingSecret" "" .Values.governance | default (printf "%s-second-factor-key" (include "ehos.name" (dict "context" . "component" "governance"))) -}}
 {{- end -}}
 
 {{/* Where the governance plane's server reads the keys that sign credentials from. */}}
@@ -1471,6 +1480,38 @@ ehos.empowered.house/log-collector: "true"
 {{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetryPlatformStore" .) (include "ehos.namespace" .) -}}
 {{- end -}}
 
+{{/* D-244: the security tenant's store, and its address behind the proxy. */}}
+{{- define "ehos.telemetrySecurityStore" -}}
+{{- include "ehos.name" (dict "context" . "component" "telemetry-security-store") -}}
+{{- end -}}
+
+{{- define "ehos.telemetrySecurityStoreBackendUrl" -}}
+{{- printf "http://%s.%s.svc.cluster.local:9428" (include "ehos.telemetrySecurityStore" .) (include "ehos.namespace" .) -}}
+{{- end -}}
+
+{{/*
+D-244: the namespaces whose pods' lines are the security tenant's, as a JSON list: k3s's own
+(`kube-system`), the ingress controller's, EHOS's in `ehos-ingress` and the one
+`environments.ingressController` names where it differs, CloudNativePG's operator's and
+cert-manager's. EHOS's own namespace is never one of them, nor the applications' databases', nor
+an environment's. Each name goes into a path the collector reads, so a name that is not a
+namespace's is refused rather than let match every pod.
+*/}}
+{{- define "ehos.telemetrySecurityNamespaces" -}}
+{{- $ingressController := (include "ehos.environmentSettings" . | fromJson).ingressController -}}
+{{- $names := list "kube-system" (include "ehos.ingressNamespace" .) $ingressController.namespace .Values.cloudnativepgOperator.namespace (include "ehos.dataCa" . | fromJson).namespace -}}
+{{- $kept := list -}}
+{{- range ($names | uniq) -}}
+{{- if and . (not (regexMatch "^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?$" .)) -}}
+{{- fail (printf "the namespace %q, whose pods' lines are the security logs, is not a namespace's name: correct environments.ingressController.namespace, cloudnativepgOperator.namespace or dataResources.ca.namespace" .) -}}
+{{- end -}}
+{{- if and . (ne . (include "ehos.namespace" $)) (ne . (include "ehos.dataNamespace" $)) (not (hasPrefix "ehos-env-" .)) -}}
+{{- $kept = append $kept . -}}
+{{- end -}}
+{{- end -}}
+{{- toJson $kept -}}
+{{- end -}}
+
 {{/* The store's address for the collector and the governance plane: the proxy's (D-232). */}}
 {{- define "ehos.telemetryStoreUrl" -}}
 {{- printf "http://%s.%s.svc.cluster.local:8427" (include "ehos.telemetryStoreProxy" .) (include "ehos.namespace" .) -}}
@@ -1876,7 +1917,9 @@ ssl_bump splice host_{{ add1 $i }} port_{{ add1 $i }} name_{{ add1 $i }}
 ssl_bump terminate all
 cache deny all
 cache_mem 0
-access_log stdio:/dev/stdout
+logformat egress %Ss/%03>Hs %rm %#>rd:%>rP sni=%#.255ssl::>sni tls=%ssl::bump_mode from=%>a to=%<a:%<p sent=%>st received=%<st ms=%tr
+acl asked has request
+access_log stdio:/dev/stdout logformat=egress asked
 cache_log stdio:/dev/stderr
 pid_filename /tmp/squid.pid
 coredump_dir /tmp
@@ -2034,4 +2077,23 @@ spec:
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" .context "component" .component) | nindent 6 }}
+{{- end -}}
+
+{{/*
+D-271 (#3081): how a Deployment of EHOS's replaces its pods, from its replicas. An upgrade rolls
+every Deployment at once, and EHOS's pods preempt a workload's for the room the extra pods take.
+With two or more replicas, one pod at a time stops before its new pod starts, with no extra pod: the
+others serve meanwhile. With one, the new pod starts first, so the part it runs never stops.
+*/}}
+{{- define "ehos.rollingUpdate" -}}
+strategy:
+  type: RollingUpdate
+  rollingUpdate:
+    {{- if ge (int .) 2 }}
+    maxSurge: 0
+    maxUnavailable: 1
+    {{- else }}
+    maxSurge: 1
+    maxUnavailable: 0
+    {{- end }}
 {{- end -}}

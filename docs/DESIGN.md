@@ -134,7 +134,7 @@ Use the component before writing markup: it already follows the rules.
   Content follows on the canvas, and anything grouped sits in a panel: `surface-1`, a faint
   hairline, 12px radius.
 - **A section says what it shows**, in a sentence under its heading, in the words of the person's
-  task rather than the record's: "the deployments before the one in force, and how each ended", not
+  task rather than the record's: "the deployments before the current one, and how each ended", not
   only "Before". A sentence that names a decision (`D-105`) says its consequence first (#758).
   `<.section>` takes the sentence as a required slot, so a new section cannot leave it out (#760).
 - **A button that changes something says what changes**, on it, beside it, or in its confirmation:
@@ -177,6 +177,10 @@ Use the component before writing markup: it already follows the rules.
 - **A button that removes something for good** (an environment, a template, a secret, a trust) is
   `variant="danger"`: a secondary button in the error colour, as signing out is in the account
   menu. One that only undoes a binding, which can be bound again, stays secondary.
+- **A choice that belongs to one of several actions is made with its button.** On the log-in page,
+  which offers several ways in, the password and the passkey each ask whether the person stays
+  signed in with two buttons: a primary one that stays and a secondary one, "only this time". A
+  checkbox apart from its button read there as a choice for the whole page (#3084).
 - **Forms** put the label above the field and the action below it. A field is `surface-2` with a
   soft hairline; focus turns the hairline lime and adds the ring.
 - **Density.** 13–14px for interface text, 28px of page padding, 24px between blocks.

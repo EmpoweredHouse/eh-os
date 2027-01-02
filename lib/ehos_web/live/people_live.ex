@@ -15,24 +15,26 @@ defmodule EhosWeb.PeopleLive do
   it. Disabling someone ends their sessions at once, open pages included.
 
   A manager also sees, on a person's page, the GitHub accounts the person linked (D-222), and the
-  applications that ask to read the people, per environment, and agrees
-  or withdraws there.
+  applications that ask to read the people, per environment, and agrees there to each part of
+  what they ask, or to less (D-259), or withdraws.
   """
 
   use EhosWeb, :live_view
   use EhosWeb.Authorize, "ehos.people.read"
 
   import EhosWeb.GitHubAccountComponents, only: [person_github: 1, person_accounts: 2]
+  import EhosWeb.PeopleParts, only: [agree_items: 1, learnt: 1]
 
   alias Ehos.Accounts
   alias Ehos.Accounts.Person
   alias Ehos.Authority
   alias Ehos.People
-  alias Ehos.People.Agreements
+  alias Ehos.People.{Agreements, Parts}
   alias Ehos.RoleBindings
   alias Ehos.SignIn.Terminals
   alias EhosWeb.BindingComponents
   alias EhosWeb.Forms
+  alias EhosWeb.PeopleParts
   alias EhosWeb.PersonAuth
 
   @impl true
@@ -104,6 +106,12 @@ defmodule EhosWeb.PeopleLive do
               {state(person)}
             </EhosDesign.Components.badge>
           </:col>
+          <%!-- D-257: whether a person has a second factor, never which. --%>
+          <:col :let={{id, person}} label="2FA">
+            <span id={"#{id}-second-factor"} class="text-fg-secondary">
+              {if MapSet.member?(@with_factor, person.id), do: "Yes", else: "No"}
+            </span>
+          </:col>
           <%!-- Only the places where the reader manages role bindings, as their page lists them. --%>
           <:col :let={{id, person}} :if={@binder?} label="Roles in">
             <span id={"#{id}-roles"} class="text-fg-secondary">
@@ -121,6 +129,8 @@ defmodule EhosWeb.PeopleLive do
         mail?={@mail?}
         resendable?={@resendable?}
         binder?={@binder?}
+        mailbox_code={@mailbox_code}
+        second_factor?={@second_factor?}
       />
 
       <%!-- D-222: the accounts the person linked, for a people manager, whom alone this page opens. --%>
@@ -189,6 +199,8 @@ defmodule EhosWeb.PeopleLive do
   attr :mail?, :boolean, required: true
   attr :resendable?, :boolean, required: true
   attr :binder?, :boolean, required: true
+  attr :mailbox_code, :map, default: nil
+  attr :second_factor?, :boolean, required: true
 
   # The page of one person, for a people manager: their name, then their terminals and their
   # sign-in. One's own sign-in is not offered: disabling oneself is refused. Their roles are on
@@ -239,6 +251,10 @@ defmodule EhosWeb.PeopleLive do
               have works until it expires.
           <% end %>
         <% end %>
+        <%= if @mail? and joined?(@person) and not Person.disabled?(@person) do %>
+          If this person cannot open the mailbox of their present address, give them a code. With
+          the code, they confirm a change of their email address in place of that mailbox.
+        <% end %>
         If you sign out the terminals of this person, their commands stop within 10 minutes. They
         can sign in again. If you disable this person, EHOS ends all their sessions now, open pages
         included. They cannot sign in until a people manager enables them again.
@@ -270,6 +286,17 @@ defmodule EhosWeb.PeopleLive do
           >
             Send invitation again
           </.button>
+          <%!-- D-257: a code in place of a mailbox the person lost, for a change of address, which
+          needs mail for the new one. --%>
+          <.button
+            :if={@mail? and joined?(@person)}
+            id={"give-mailbox-code-#{@person.id}"}
+            phx-click="give_mailbox_code"
+            phx-value-id={@person.id}
+            data-confirm={"Give a code to #{@person.email}? With it, they change their email address without their present mailbox. Make sure that it is them before you tell them the code."}
+          >
+            Give code
+          </.button>
           <%!-- D-89: a person's terminals signed out, without disabling them; D-214: and their
           sign-ins to the MCP Inspector. --%>
           <.button
@@ -291,6 +318,98 @@ defmodule EhosWeb.PeopleLive do
           </.button>
         <% end %>
       </div>
+      <.notice
+        :if={@mailbox_code && @mailbox_code.purpose == :email_change}
+        id="mailbox-code"
+        class="mt-3"
+      >
+        <p>
+          Tell this code to {@person.email} yourself, for example by telephone. It works one time,
+          until {Calendar.strftime(@mailbox_code.expires_at, "%H:%M")} UTC. EHOS does not show it again.
+        </p>
+        <code class="block font-mono text-base text-fg">{@mailbox_code.code}</code>
+      </.notice>
+    </.section>
+
+    <.second_factor
+      :if={not @self? and not Person.disabled?(@person) and joined?(@person)}
+      person={@person}
+      mail?={@mail?}
+      second_factor?={@second_factor?}
+      mailbox_code={@mailbox_code}
+    />
+    """
+  end
+
+  attr :person, Person, required: true
+  attr :mail?, :boolean, required: true
+  attr :second_factor?, :boolean, required: true
+  attr :mailbox_code, :map, default: nil
+
+  # D-257: after a lost phone, a people manager removes the person's factors, or starts their
+  # count of wrong codes again; where EHOS sends no mail, the person needs a code from them for a
+  # new password and a first factor.
+  defp second_factor(assigns) do
+    ~H"""
+    <.section id="second-factor" title="Two-factor authentication (2FA)">
+      <:description>
+        <%= if @second_factor? do %>
+          This person signs in with 2FA. If they lost their passkey or authenticator app, reset
+          their 2FA. EHOS then removes their passkeys, authenticator apps and recovery codes, and
+          signs them out everywhere. They must set a new password before they sign in again. If
+          they entered too many wrong codes, let them enter codes again.
+        <% else %>
+          This person has no 2FA.
+        <% end %>
+        <%= if not @mail? do %>
+          This installation does not send email. To set a new password after a reset, or to set up
+          2FA, this person needs a code from you.
+        <% end %>
+      </:description>
+      <div class="flex flex-wrap gap-3">
+        <.button
+          :if={@second_factor?}
+          variant="danger"
+          id={"remove-second-factors-#{@person.id}"}
+          phx-click="remove_second_factors"
+          phx-value-id={@person.id}
+          data-confirm={"Reset the 2FA of #{@person.email}? EHOS removes their passkeys, authenticator apps and recovery codes, and signs them out everywhere. If they have a password, they must set a new one. They must also set up 2FA again. You cannot undo this."}
+        >
+          Reset 2FA
+        </.button>
+        <.button
+          :if={@second_factor?}
+          id={"count-again-#{@person.id}"}
+          phx-click="count_again"
+          phx-value-id={@person.id}
+          data-confirm={"Let #{@person.email} enter codes again? Make sure that it is them who asks."}
+        >
+          Allow codes again
+        </.button>
+        <.button
+          :if={not @mail? and not @second_factor?}
+          id={"give-second-factor-code-#{@person.id}"}
+          phx-click="give_second_factor_code"
+          phx-value-id={@person.id}
+          data-confirm={"Give a code to #{@person.email}? With it, they set a new password if needed, and set up 2FA. Make sure that it is them before you tell them the code."}
+        >
+          Give code
+        </.button>
+      </div>
+      <.notice
+        :if={@mailbox_code && @mailbox_code.purpose == :second_factor}
+        id="second-factor-code"
+        class="mt-3"
+      >
+        <p>
+          Tell this code to {@person.email} yourself, for example by telephone. It works until {Calendar.strftime(
+            @mailbox_code.expires_at,
+            "%H:%M"
+          )} UTC, for a new password and to set up
+          2FA. EHOS does not show it again.
+        </p>
+        <code class="block font-mono text-base text-fg">{@mailbox_code.code}</code>
+      </.notice>
     </.section>
     """
   end
@@ -298,13 +417,14 @@ defmodule EhosWeb.PeopleLive do
   attr :requests, :list, required: true
 
   # D-81: an agreement is given only to an application that asks, and listed until it is withdrawn.
+  # D-259: to each of its two parts, no wider than asked.
   defp reading_requests(assigns) do
     ~H"""
     <.section id="reading-requests" title="Applications that read the people">
       <:description>
         These applications ask to read the people listed above, each in one environment. An
-        application reads the people only after a people manager agrees. It stops when its
-        deployment there no longer asks.
+        application reads the people only as far as a people manager agrees, and only while its
+        deployment there asks. You can agree to less than an application asks. <.learnt />
       </:description>
 
       <.table id="reading" rows={@requests} row_id={&"reading-#{key(&1)}"}>
@@ -312,46 +432,71 @@ defmodule EhosWeb.PeopleLive do
           <span class="font-mono">{request.application.name}</span>
         </:col>
         <:col :let={request} label="Environment">{request.environment.name}</:col>
+        <:col :let={request} label="Asks to">
+          <span id={"asked-#{key(request)}"}>
+            {if request.asked, do: PeopleParts.said(request.asked), else: "No longer asks"}
+          </span>
+        </:col>
         <:col :let={request} label="People agreement">
           <%= cond do %>
             <% request.agreement && request.asks -> %>
               <.badge kind={:accent}>agreed</.badge>
             <% request.agreement -> %>
-              <.badge kind={:neutral}>agreed, no longer asked</.badge>
+              <.badge kind={:neutral}>agreed, not in use</.badge>
             <% true -> %>
-              <.badge kind={:neutral}>asks</.badge>
+              <.badge kind={:neutral}>asks, not agreed</.badge>
           <% end %>
+          <span :if={request.agreement} id={"agreed-#{key(request)}"} class="mt-1 block">
+            It may {PeopleParts.said(Parts.of(request.agreement))}.
+          </span>
           <span :if={request.by} class="mt-1 block text-fg-tertiary">by {request.by}</span>
           <span
             :if={request.from_template}
             id={"from-template-#{key(request)}"}
             class="mt-1 block text-fg-tertiary"
           >
-            From the environment template {request.from_template}. While a deployment by a pipeline is in force there, or one failed after the active deployment, the application cannot read the people through it.
+            From the environment template {request.from_template}. While a deployment by a pipeline is pending, activating or active there, or one failed after the active deployment, the application cannot read the people through it.
           </span>
         </:col>
         <:col :let={request} label="">
-          <.button
-            :if={is_nil(request.agreement)}
-            id={"agree-#{key(request)}"}
-            phx-click="agree"
-            phx-value-application={request.application.id}
-            phx-value-environment={request.environment.id}
-          >
-            Give people agreement
-          </.button>
-          <.button
-            :if={request.agreement}
-            id={"withdraw-#{key(request)}"}
-            phx-click="withdraw"
-            phx-value-application={request.application.id}
-            phx-value-environment={request.environment.id}
-          >
-            Withdraw people agreement
-          </.button>
+          <.reading_actions request={request} />
         </:col>
       </.table>
     </.section>
+    """
+  end
+
+  attr :request, :map, required: true
+
+  # Only what changes the agreement from what it is now, and is no wider than what is asked.
+  defp reading_actions(assigns) do
+    ~H"""
+    <.actions_menu id={"reading-actions-#{key(@request)}"}>
+      <.agree_items
+        :if={@request.asked}
+        id={"agree-#{key(@request)}"}
+        menu={"reading-actions-#{key(@request)}"}
+        phx-click="agree"
+        bound={@request.asked}
+        agreed={@request.agreement && Parts.of(@request.agreement)}
+        confirm={"Agree only to the people with a role in #{@request.application.name}? From its next request, #{@request.application.name} cannot list everyone in the company in #{@request.environment.name}. EHOS gives it the shorter list only when its request names that list. While it asks for everyone, you can agree to everyone again."}
+        phx-value-application={@request.application.id}
+        phx-value-environment={@request.environment.id}
+      />
+      <button
+        :if={@request.agreement}
+        type="button"
+        id={"withdraw-#{key(@request)}"}
+        popovertarget={"reading-actions-#{key(@request)}-menu"}
+        popovertargetaction="hide"
+        phx-click="withdraw"
+        phx-value-application={@request.application.id}
+        phx-value-environment={@request.environment.id}
+        class={[menu_item_class(), "text-error-ink! hover:bg-error-soft!"]}
+      >
+        <.icon name="hero-x-circle" class="size-4" /> Withdraw people agreement
+      </button>
+    </.actions_menu>
     """
   end
 
@@ -384,9 +529,11 @@ defmodule EhosWeb.PeopleLive do
      |> assign(:invitation_link, nil)
      |> assign(:confirming, nil)
      |> assign(:resendable?, false)
+     |> assign(:mailbox_code, nil)
      |> assign(:github_accounts, nil)
      |> assign(:inviting?, false)
-     |> assign(query: "", count: 0, reading: [], places: %{})
+     |> assign(query: "", count: 0, reading: [], places: %{}, with_factor: MapSet.new())
+     |> assign(:second_factor?, false)
      # D-163: a password reset is mailed only, so it is offered only with mail.
      |> assign(:mail?, Ehos.Mailer.enabled?())
      # Defined empty, so an event for the list sent while the form is open finds it.
@@ -408,7 +555,15 @@ defmodule EhosWeb.PeopleLive do
       |> Authority.held()
       |> EhosWeb.Authorize.permits?(EhosWeb.BindingsLive.__authorize__())
 
-    socket = assign(socket, inviting?: false, editing: nil, manager?: manager?, binder?: binder?)
+    # A code is shown once: a patch away from the page forgets it.
+    socket =
+      assign(socket,
+        inviting?: false,
+        editing: nil,
+        manager?: manager?,
+        binder?: binder?,
+        mailbox_code: nil
+      )
 
     case view(params, manager?) do
       :inviting ->
@@ -430,6 +585,7 @@ defmodule EhosWeb.PeopleLive do
          |> assign(editing: person, page_title: person.name || person.email)
          |> assign(:github_accounts, person_accounts(socket.assigns.current_scope, person.id))
          |> assign(:resendable?, Accounts.invited_through_application?(person))
+         |> assign(:second_factor?, Accounts.second_factor?(person))
          |> assign(:name_form, name_form(person))}
 
       {:editing, nil} ->
@@ -471,6 +627,7 @@ defmodule EhosWeb.PeopleLive do
 
     socket
     |> assign(query: query, count: length(shown), places: places)
+    |> assign(:with_factor, Accounts.with_second_factor(Enum.map(shown, & &1.id)))
     |> stream(:people, shown, reset: true)
   end
 
@@ -573,6 +730,8 @@ defmodule EhosWeb.PeopleLive do
       {:noreply,
        socket
        |> show_person(person)
+       # The disabling ended the code shown, and enabling them again does not bring it back.
+       |> assign(:mailbox_code, nil)
        |> put_flash(:info, "You disabled #{person.email}. EHOS ended their sessions.")}
     else
       nil -> {:noreply, put_flash(socket, :error, "That person no longer exists.")}
@@ -600,6 +759,70 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
+  # D-257: shown once, to the people manager who gives it; EHOS keeps only its hash.
+  def handle_event("give_mailbox_code", %{"id" => id}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.mailbox_code", id),
+         {:ok, {code, expires_at}} <- Accounts.give_mailbox_code(scope, person, :email_change) do
+      {:noreply,
+       assign(socket, :mailbox_code, %{
+         code: code,
+         expires_at: expires_at,
+         purpose: :email_change
+       })}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, mailbox_code_refusal(reason))}
+    end
+  end
+
+  # D-257: shown once, as the code for a change of address is.
+  def handle_event("give_second_factor_code", %{"id" => id}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.mailbox_code", id),
+         {:ok, {code, expires_at}} <- Accounts.give_mailbox_code(scope, person, :second_factor) do
+      {:noreply,
+       assign(socket, :mailbox_code, %{
+         code: code,
+         expires_at: expires_at,
+         purpose: :second_factor
+       })}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, mailbox_code_refusal(reason))}
+    end
+  end
+
+  def handle_event("remove_second_factors", %{"id" => id}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.second_factors_remove", id),
+         {:ok, tokens} <- Accounts.remove_second_factors(scope, person) do
+      :ok = PersonAuth.disconnect_sessions(tokens)
+
+      {:noreply,
+       socket
+       |> assign(:second_factor?, false)
+       |> put_flash(
+         :info,
+         "You reset the 2FA of #{person.email}. EHOS signed them out everywhere."
+       )}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, second_factor_refusal(reason))}
+    end
+  end
+
+  def handle_event("count_again", %{"id" => id}, socket) do
+    scope = socket.assigns.current_scope
+
+    with {:ok, person} <- Accounts.person_to_manage(scope, "person.second_factor_count", id),
+         {:ok, person} <- Accounts.start_second_factor_count_again(scope, person) do
+      {:noreply, put_flash(socket, :info, "#{person.email} can enter codes again.")}
+    else
+      {:error, reason} -> {:noreply, put_flash(socket, :error, second_factor_refusal(reason))}
+    end
+  end
+
   def handle_event("enable", %{"id" => id}, socket) do
     with %Person{} = person <- Accounts.get_person(id),
          {:ok, person} <- Accounts.enable_person(socket.assigns.current_scope, person) do
@@ -613,21 +836,26 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  def handle_event(event, %{"application" => application, "environment" => environment}, socket)
+  def handle_event(
+        event,
+        %{"application" => application, "environment" => environment} = params,
+        socket
+      )
       when event in ["agree", "withdraw"] do
     scope = socket.assigns.current_scope
+    named = Map.take(params, ["list", "capabilities"])
 
     result =
       case event do
-        "agree" -> Agreements.agree(scope, application, environment)
+        "agree" -> Agreements.agree(scope, application, environment, named)
         "withdraw" -> Agreements.withdraw(scope, application, environment)
       end
 
     socket = assign_reading(socket)
 
     case result do
-      {:ok, _agreement} ->
-        {:noreply, put_flash(socket, :info, reading_done(event))}
+      {:ok, agreement} ->
+        {:noreply, put_flash(socket, :info, reading_done(event, Parts.of(agreement)))}
 
       {:error, reason} ->
         {:noreply, put_flash(socket, :error, reading_refusal(reason))}
@@ -769,11 +997,12 @@ defmodule EhosWeb.PeopleLive do
     end
   end
 
-  defp reading_done("agree"),
+  defp reading_done("agree", %Parts{} = parts),
     do:
-      "You gave the people agreement. The application can now read the people in that environment."
+      "You gave the people agreement: the application may #{PeopleParts.said(parts)}." <>
+        PeopleParts.named_only(parts)
 
-  defp reading_done("withdraw"),
+  defp reading_done("withdraw", _parts),
     do:
       "You withdrew the people agreement. EHOS refuses the next request of the application to read the people."
 
@@ -791,7 +1020,21 @@ defmodule EhosWeb.PeopleLive do
     do: "That application, environment or people agreement no longer exists."
 
   def reading_refusal(:not_requested),
-    do: "That application no longer asks to read the people there."
+    do:
+      "No pending, activating or active deployment of that application asks for the people " <>
+        "there. Deploy a version whose ehos.yaml has needs.people, then agree."
+
+  def reading_refusal(:wider_than_asked),
+    do:
+      "That application asks for less than that there. Agree to what it asks, or to less. To " <>
+        "agree to more, first deploy a version that asks for it. To agree to less, use the " <>
+        "console, or an ehosctl that can name the parts."
+
+  def reading_refusal(:invalid),
+    do:
+      "A people agreement says whose people the application may list: company or application. " <>
+        "It can also say capabilities: check. Agree in the console, or use an ehosctl that can " <>
+        "name these parts."
 
   # Step 5 records the refusals.
   @doc """
@@ -801,9 +1044,71 @@ defmodule EhosWeb.PeopleLive do
   @spec manage_refusal() :: String.t()
   def manage_refusal,
     do:
-      "You cannot invite, rename, disable or enable people, reset their passwords, or sign out " <>
-        "their terminals. " <>
+      "You cannot invite, rename, disable or enable people, reset their passwords, give them " <>
+        "codes, or sign out their terminals. " <>
         "Ask a person who manages role bindings for a role that grants ehos.people.manage."
+
+  @doc """
+  What the console and the API say when a people manager's code in place of a person's mailbox is
+  refused (D-257).
+  """
+  @spec mailbox_code_refusal(atom()) :: String.t()
+  def mailbox_code_refusal(:forbidden), do: manage_refusal()
+
+  def mailbox_code_refusal(:self),
+    do: "You cannot give yourself a code. Ask another person who manages people."
+
+  def mailbox_code_refusal(:platform_administrator),
+    do:
+      "You cannot give a code to an administrator of the platform. Ask another administrator " <>
+        "of the platform."
+
+  def mailbox_code_refusal(:mail_required),
+    do:
+      "EHOS did not give a code. This installation does not send email, so the person cannot " <>
+        "change their email address."
+
+  def mailbox_code_refusal(:disabled),
+    do: "EHOS did not give a code. The person is disabled. Enable them first."
+
+  def mailbox_code_refusal(:no_change),
+    do:
+      "EHOS did not give a code. The person has no change of email address that waits for " <>
+        "their present mailbox. Ask them to ask for the change first."
+
+  def mailbox_code_refusal(:mail_enabled),
+    do:
+      "EHOS did not give a code. This installation sends email, so EHOS mails the person a " <>
+        "link when they set up two-factor authentication (2FA)."
+
+  def mailbox_code_refusal(:has_second_factor),
+    do:
+      "EHOS did not give a code. The person has two-factor authentication (2FA) already. If " <>
+        "they lost their passkey or authenticator app, reset their 2FA first."
+
+  def mailbox_code_refusal(:not_found), do: "That person no longer exists."
+
+  @doc """
+  What the console and the API say when a people manager's change to another person's second
+  factors is refused (D-257).
+  """
+  @spec second_factor_refusal(atom()) :: String.t()
+  def second_factor_refusal(:forbidden), do: manage_refusal()
+
+  def second_factor_refusal(:self),
+    do:
+      "You cannot change your own two-factor authentication (2FA) here. Use your account page, " <>
+        "or ask another person who manages people."
+
+  def second_factor_refusal(:platform_administrator),
+    do:
+      "You cannot change the two-factor authentication (2FA) of an administrator of the " <>
+        "platform. Ask another administrator of the platform."
+
+  def second_factor_refusal(:no_second_factor),
+    do: "EHOS changed nothing. The person has no two-factor authentication (2FA)."
+
+  def second_factor_refusal(:not_found), do: "That person no longer exists."
 
   @doc """
   What the console and the API say when a people manager's reset of a password is refused (D-163).

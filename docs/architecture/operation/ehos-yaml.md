@@ -23,7 +23,8 @@ it, does not belong here; that comes from its contract, through the application 
 - **Secrets**, by name only. A value is never in the file.
 - **What it serves**: each entry a port, and whether it is public; and how its health is checked.
 - **Whether people sign in to it**, and which other applications' pages it calls.
-- **Whether it reads the people directory.**
+- **Whether it reads the people directory**, whose people it lists, and whether it asks what they
+  may do in it ([the people directory](../authority/people-directory.md#whose-people-and-what-they-may-do)).
 - **Whether it sends mail**, to the company's people only or to anyone, and the domains where it
   receives the answers.
 - **The utility services it calls**, by name.
@@ -55,9 +56,9 @@ manifest's copy says.
 | Secrets | Values people who manage the application's secrets set, in this environment or as its environment template's default ([secrets](secrets.md)) | A name has no value |
 | What it serves | An address under the installation's own name for each entry, reachable from outside only when the entry is public ([the operator](operator-and-cluster-objects.md)) | Its names or address would be too long, or are another application's |
 | People signing in | A client EHOS registers for it; pages of another application only once that application's side agrees, in a sign-in agreement ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)) | No public entry `web` serves its pages, or it names itself |
-| Reading the people directory | A workload principal EHOS makes for it, which reads only while a people agreement stands ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | — |
+| Reading the people directory, and asking what people may do | A workload principal EHOS makes for it, which reads and asks only while a people agreement stands ([D-81](../../adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | — |
 | Sending mail | A workload principal that sends only while a mail agreement stands, at a level no wider than it allows and with reply addresses only in the domains it covers ([D-140](../../adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)) | A level or a domain the format does not take: a domain is never an address, a pattern or a name no mail from outside reaches |
-| Calling a utility service | A service agreement for that application in that environment, which a person who may deploy the service gives and, where the service names a host outside the installation, a person who approves the application's releases there agrees to, and network rules that admit only the applications that have one ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)). Built for a service that names no host; a service that names one is refused until its callers' side can agree ([kinds of workload](../application/workload-kinds.md)) | — |
+| Calling a utility service | A service agreement for that application in that environment, which a person who may deploy the service gives and, where the service names a host outside the installation, a person who approves the application's releases there agrees to, and network rules that admit only the applications that have one ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md), [kinds of workload](../application/workload-kinds.md)) | — |
 | A seed | Run in an ephemeral environment only, after the migrations ([ephemeral environments](ephemeral-environments.md)) | Never: elsewhere EHOS leaves it out, and the operator refuses a deployment that carries one |
 | Hosts outside the installation | A proxy of the application's own that admits those names and no other, checking each in the TLS handshake ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)); a change to the list is a change of authority, which needs the right to register the application | A host is an address or a pattern, or is named twice; a deployment that changes the list, without that right |
 | CPU and memory | Its containers' requests, the memory also their limit, which its environment's quota counts ([D-143](../../adr/0143-a-workload-asks-in-ehos-yaml-for-the-cpu-and-memory-it-needs-a-deployment-that-does-not-fit-its-environment-s-quota-is-refused-and-an-environment-s-quota-is-set-through-ehos-within-a-ceiling-the-chart-sets.md)) | A value is not a quantity, or asks for nothing; the environment's quota has no room for it with a second pod for its rollout, or its limits do not take the container |
@@ -96,7 +97,8 @@ decoded inside a manifest.
   workload's outbound traffic is denied by default ([G-1](../../ADR.md#g-1)). `ehos.yaml/v5` names
   such hosts, EHOS decides a deployment by them as authority, and the operator gives the
   application a proxy of its own that admits them. An application made from the template since
-  `ehos_app` 0.20.0 has `EhOsContract.Auth.Egress`, `EhosContract.Auth.Egress` since `ehos_contract_auth` 0.17.0,, which a Req client attaches to use the proxy;
+  `ehos_app` 0.20.0 has `EhosContract.Auth.Egress` (`EhOsContract.Auth.Egress`
+  before `ehos_contract_auth` 0.17.0), which a Req client attaches to use the proxy;
   a client that does not use it is refused ([D-135](../../adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md),
   [reaching a host outside the installation](hosts-outside.md)).
 

@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-9.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md)
+**Records:** [D-55](../../adr/0055-operator-realises-environments-and-deployments.md), [D-62](../../adr/0062-an-application-address-gets-its-own-certificate-from-the-local-ca.md), [D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md), [D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md), [D-117](../../adr/0117-the-ingress-controller-reads-only-namespaces-of-its-own-and-passes-the-console-s-address-through-cert-manager-and-cloudnativepg-s-operator-are-counted-as-the-platform.md), [D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md), [D-158](../../adr/0158-an-installation-at-a-domain-of-the-company-s-own-serves-the-console-and-every-address-under-certificates-from-a-public-acme-issuer-and-one-on-sslip-io-moves-there-once.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md), [D-229](../../adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md)
 
 **Known gaps:** [G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3), [G-19](../../ADR.md#g-19)
 
@@ -53,9 +53,9 @@ expose it to whoever deploys.
   and gives sign-in the mapped return address only once its own DNS check at *Switching* agreed,
   until the mapping is lost or its removal is complete
   ([`lib/ehos/domains/progress.ex`](../../../lib/ehos/domains/progress.ex),
-  [`lib/ehos/deployments/serving.ex`](../../../lib/ehos/deployments/serving.ex)). No test runs the
-  two halves together against a certificate authority yet
-  ([#1371](https://github.com/EmpoweredHouse/eh-os/issues/1371)).
+  [`lib/ehos/deployments/serving.ex`](../../../lib/ehos/deployments/serving.ex)). A test runs the
+  two halves together against Let's Encrypt's test server
+  (`test/cluster/mapped_domain_flow_test.exs`).
 - **Signing in** is offered only when the workload declares it, and only on a public entry for its
   pages ([D-69](../../adr/0069-an-application-signs-people-in-only-when-its-ehos-yaml-declares-sign-in.md)).
 
@@ -66,13 +66,18 @@ expose it to whoever deploys.
   from the credential it carries ([how a command runs](how-a-command-runs.md)). A route the
   application does not guard is open.
 - **Every workload in the same environment** reaches every entry of every other, public or not, and
-  its health port.
+  its health port. A utility service is the exception: only the applications whose service agreement
+  holds reach it, and it opens no connection to the others
+  ([D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+  [`Ehos.Operator.Environment`](../../../lib/ehos/operator/environment.ex)).
 - **Workloads in other environments** reach it only through its public address, like anyone else;
   their credentials name their own environment, and it refuses them.
 
 ## How one application calls another
 
-Only as a person. An application's pages get the credential EHOS issues the signed-in person for the
+An application calls a utility service with no credential, and the network rules are the only guard
+([kinds of workload](workload-kinds.md)). It calls a business application only as a person.
+An application's pages get the credential EHOS issues the signed-in person for the
 other application, once that application's side has agreed in that environment, and send it to the
 other application's public address ([D-88](../../adr/0088-a-sign-in-s-granted-set-is-the-client-s-own-application-and-every-application-its-side-agreed-to.md);
 [signing in to an application](../authority/application-sign-in.md)). The other application decides
@@ -89,8 +94,21 @@ public entry is exposed as the deployer asked ([D-55](../../adr/0055-operator-re
 
 ## Where what runs falls short
 
-- **Nothing limits calls** to an application's address: no gateway, no rate limit, no filter
-  ([G-19](../../ADR.md#g-19)).
+- **Nothing limits the number of calls** to an application's address: no gateway, no rate limit, no
+  filter. EHOS's ingress controller bounds only the open connections, of each client address and of
+  all together, and every address of the installation shares that bound. `ehosctl` 0.72.0 and later
+  set it, and it holds only between reloads of the ingress controller's configuration
+  ([the network](../cross-cutting/network.md))
+  ([D-229](../../adr/0229-the-ingress-controller-holds-at-most-64-https-connections-from-one-client-address-and-280-from-all-together-so-no-number-of-addresses-can-take-it-out-of-memory.md), [G-19](../../ADR.md#g-19)).
+- **One application can set another's cookies.** Every address but a mapped domain is under the
+  installation's host, so a response of one application can set a cookie that the browser sends to
+  the others there. The same holds between a mapped domain and the company's other sites under one
+  parent domain ([D-155](../../adr/0155-an-application-s-entry-in-a-production-environment-answers-at-a-domain-of-the-company-s-own-mapped-in-the-console-under-a-certificate-from-a-public-acme-issuer.md)). A browser
+  refuses this only for a cookie whose name starts with `__Host-`. The application template,
+  in `ehos_app` 0.52.0 and later, names the session cookie so in production, where the project's
+  code allows it. EHOS does not check it, and an application's other cookies are its own to name
+  ([the threat model](../cross-cutting/threat-model.md),
+  [#632](https://github.com/EmpoweredHouse/eh-os/issues/632)).
 - **Plain HTTP where EHOS does not end TLS itself.** With an ingress controller other than Traefik,
   with the chart's switch for it turned off, or with TLS ended at a proxy in front, a public entry
   answers unencrypted unless that controller or proxy, or the application, redirects and sends HSTS

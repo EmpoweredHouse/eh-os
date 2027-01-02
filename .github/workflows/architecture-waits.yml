@@ -1,0 +1,114 @@
+name: Architecture waits
+
+# D-258: an architecture page also says what ehos-tools or ehos_contract does not do, and links the
+# issue there. No pull request here closes that issue, so each night this asks GitHub for the state
+# of each issue of those repositories that a page links. It reports a closed one when the sentence
+# says "yet", "so far" or "not built", or when nobody has changed the passage since the issue
+# closed: in one issue here, which it opens, rewrites, and closes once no page is left. The two
+# repositories are public, so this repository's own token reads their issues.
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  architecture-waits:
+    name: Architecture waits
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # git blame reads when each passage last changed.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Report each passage whose issue is closed
+        id: waits
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          # One line for each issue a passage links: its repository, its number, the page, when the
+          # passage last changed, and 1 when the sentence with the link says that something is not
+          # there yet. A passage is a paragraph, a list item or a table row; a sentence ends at a
+          # full stop before a capital, code or bold. The variables in single quotes are perl's.
+          links=$(
+            git ls-files -- docs/ARCHITECTURE.md 'docs/architecture/*.md' |
+              while IFS= read -r page; do
+                # shellcheck disable=SC2016
+                git blame --line-porcelain -- "$page" | PAGE="$page" perl -ne '
+                  sub passage {
+                    $text =~ s/\s+/ /g;
+                    for my $sentence (split /(?<=\.)\s+(?=[A-Z*`])/, $text) {
+                      my $waits = $sentence =~ /\b(?:yet|so far|not built)\b/i ? 1 : 0;
+                      while ($sentence =~ m{EmpoweredHouse/(ehos-tools|ehos_contract)/issues/([0-9]+)}g) {
+                        print "$1 $2 $ENV{PAGE} $changed $waits\n";
+                      }
+                    }
+                    ($text, $changed) = ("", 0);
+                  }
+                  BEGIN { ($text, $changed) = ("", 0) }
+                  if (/^committer-time ([0-9]+)/) { $time = $1 }
+                  elsif (s/^\t//) {
+                    passage() if /^\s*$|^\s*[-*] |^\||^\s*[0-9]+\. |^#/;
+                    $text .= $_;
+                    # A blank line above a passage came with its neighbour, not with it.
+                    $changed = $time if /\S/ && $time > $changed;
+                  }
+                  END { passage() }' || exit 1
+              done | sort -u
+          )
+          ended=''
+          unread=''
+          while read -r repository number page changed waits; do
+            [ -n "$number" ] || continue
+            # When the issue closed, in seconds, or 0 while it is open.
+            if ! closed=$(gh api "repos/EmpoweredHouse/$repository/issues/$number" \
+              --jq 'if .state == "closed" then .closed_at | fromdateiso8601 else 0 end'); then
+              unread="$unread EmpoweredHouse/$repository#$number"
+            elif [ "$closed" -gt 0 ] && { [ "$waits" = 1 ] || [ "$closed" -gt "$changed" ]; }; then
+              line="- \`$page\` links EmpoweredHouse/$repository#$number, which is closed."$'\n'
+              [[ "$ended" == *"$line"* ]] || ended="$ended$line"
+            fi
+          done <<< "$links"
+          title='An architecture page waits for an issue that is closed'
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number,title \
+            --jq "map(select(.title == \"$title\")) | first | .number // empty")
+          if [ -n "$ended" ]; then
+            body="Each page below links an issue that is closed. The sentence says that something is not there yet, or nobody has changed the passage since the issue closed (D-258):
+
+          $ended
+          Read what closed the issue, and correct the page. If the passage is still true, for example until a release, link what it waits for now, or remove the link. The next night reads the pages again, and closes this issue once none is left."
+            if [ -z "$open" ]; then
+              gh issue create --title "$title" --body "$body" --label follow-up
+            elif [ -z "$unread" ]; then
+              # The whole list, between its blank lines: a list that lost a page is another one.
+              current=$(gh issue view "$open" --json body --jq .body | tr -d '\r')
+              if [[ "$current" != *$'\n\n'"$ended"$'\n'* ]]; then
+                # GitHub tells nobody of an edit, so a comment does.
+                gh issue edit "$open" --body "$body"
+                gh issue comment "$open" --body "The list of pages changed. It is now:
+
+          $ended"
+              fi
+            fi
+          elif [ -n "$open" ] && [ -z "$unread" ]; then
+            gh issue close "$open" --comment "No architecture page waits for a closed issue any more."
+          elif [ -z "$unread" ]; then
+            echo "Found no architecture page that waits for a closed issue of ehos-tools or ehos_contract."
+          fi
+          if [ -n "$unread" ]; then
+            echo "::error::GitHub did not give the state of$unread. If an issue no longer exists, correct the link to it."
+            exit 1
+          fi

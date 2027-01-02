@@ -185,7 +185,7 @@ defmodule EhosWeb.LandscapeLive do
     """
   end
 
-  defp state(:in_force), do: "in force here."
+  defp state(:in_force), do: "in the current version here."
   defp state(:declared), do: "declared only. Nobody approved it here."
 
   defp reader_state(:granted), do: "granted"

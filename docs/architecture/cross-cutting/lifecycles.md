@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-5.md), interim ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md)
+**Records:** [D-58](../../adr/0058-a-removed-environment-keeps-its-row-and-frees-its-name.md), [D-65](../../adr/0065-the-operator-keeps-the-last-available-workload-and-the-governance-plane-polls.md), [D-67](../../adr/0067-a-deployment-fails-and-its-object-is-left-alone-by-the-operator-s-stall-marker.md), [D-100](../../adr/0100-an-ephemeral-environment-is-taken-down-whole-its-deployments-withdrawn-and-its-data-dropped.md), [D-105](../../adr/0105-production-is-reached-only-by-promoting-a-candidate-and-a-promotion-is-a-record-of-its-own-approved-by-the-application-s-process-owner.md), [D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md), [D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md), [D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md)
 
 **Known gaps:** [G-17](../../ADR.md#g-17), [G-20](../../ADR.md#g-20)
 
@@ -90,8 +90,20 @@ namespace is ready is the operator's report, shown but never stored
 ## A role binding
 
 A role binding exists or it does not. Someone who may manage role bindings, and holds what the role
-grants where it is a platform role, makes it; removing it deletes it
-([roles, capabilities and role bindings](../authority/roles-and-capabilities.md)). What it grants is
+grants where it is a platform role, makes it; removing it deletes it ([roles, capabilities and role
+bindings](../authority/roles-and-capabilities.md)). A person can also get one through an application
+whose role may grant others
+([D-112](../../adr/0112-a-role-may-grant-roles-of-its-own-application-that-its-contract-names-and-ehos-checks-it-on-the-person-s-credential.md)),
+and an ephemeral environment gets the ones its environment template holds
+([D-161](../../adr/0161-an-ephemeral-environment-gets-role-bindings-and-a-people-agreement-from-what-its-environment-template-holds-for-its-application-each-set-by-whoever-could-give-it.md)).
+
+A role binding of `ehos.data_reader` or `ehos.data_writer` at a production environment has an end
+and a reason. It grants nothing past its end, and the governance plane then removes it, within about
+a minute while it runs
+([D-203](../../adr/0203-a-binding-that-reaches-a-production-environment-s-data-ends-on-its-own-and-is-given-for-a-reason-and-a-second-person-s-approval-waits-for-an-installation-that-asks-for-it.md),
+[`Ehos.RoleBindings.Expirer`](../../../lib/ehos/role_bindings/expirer.ex)).
+
+What it grants is
 worked out again at each decision:
 
 - EHOS's own console and API decide at each call, so a removed role binding stops there at once,

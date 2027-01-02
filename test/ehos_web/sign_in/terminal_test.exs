@@ -3,15 +3,15 @@ defmodule EhosWeb.SignIn.TerminalTest do
   # Ehos.SignIn.ClientsMock knows no client, and a test that names a workload's says so.
   use EhosWeb.ConnCase, async: true, group: :office_application
 
+  import EhosWeb.PlainPage
   import Ecto.Query
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
   import Hammox
-  import Phoenix.LiveViewTest, only: [live: 2, element: 2, has_element?: 2, render: 1]
 
   alias Attesto.Secret
   alias Ehos.Accounts
-  alias Ehos.Accounts.Scope
+  alias Ehos.Accounts.{Factors, Scope}
   alias Ehos.Applications.Application
   alias Ehos.Audit.Event
   alias Ehos.Credentials
@@ -19,7 +19,7 @@ defmodule EhosWeb.SignIn.TerminalTest do
   alias Ehos.Repo
   alias Ehos.SignIn
   alias Ehos.SignIn.ClientsMock
-  alias Ehos.SignInSessions.RefreshToken
+  alias Ehos.SignInSessions.{Code, RefreshToken}
   alias EhosWeb.Plugs.TokenBody
 
   @moduletag evidence: "D-89"
@@ -320,11 +320,11 @@ defmodule EhosWeb.SignIn.TerminalTest do
     # #410: an interrupted `ehosctl login` left its request to return to; a sign-in link then
     # signed the person in, and the request sent them back to log in without a word.
     test "a sign-in link back to the terminal's request is told why it lands on the log-in page" do
-      {:ok, lv, _html} = person_fixture() |> sent_back_after_link() |> live(~p"/people/log-in")
+      lv = person_fixture() |> sent_back_after_link() |> open_page(~p"/people/log-in")
 
-      assert lv |> element("#terminal-needs-password") |> render() =~ "sign-in link"
+      assert page_text(lv, "#terminal-needs-password") =~ "sign-in link"
 
-      assert has_element?(
+      assert on_page?(
                lv,
                ~s(#cancel-terminal-sign-in[href="/people/log-in/sign-in"][data-method="delete"])
              )
@@ -340,8 +340,8 @@ defmodule EhosWeb.SignIn.TerminalTest do
       refute get_session(cancelled, :person_return_to)
       refute get_session(cancelled, :sign_in)
 
-      {:ok, lv, _html} = cancelled |> recycle() |> live(~p"/people/log-in")
-      refute has_element?(lv, "#terminal-sign-in")
+      lv = cancelled |> recycle() |> open_page(~p"/people/log-in")
+      refute on_page?(lv, "#terminal-sign-in")
 
       logged_in =
         cancelled
@@ -560,6 +560,21 @@ defmodule EhosWeb.SignIn.TerminalTest do
 
   ## The client
 
+  # D-257 (#2952): a code made for a session without a second factor before the requirement's day
+  # gives no credential once the day has come.
+  test "a code from a sign-in without a second factor is refused once a second factor is required",
+       %{grace: grace} do
+    code = code(grace)
+    administrator = person_fixture()
+    :ok = Accounts.put_second_factor_requirement!(Date.utc_today(), administrator)
+
+    assert exchange(code) |> json_response(400) == %{
+             "error" => "invalid_grant",
+             "error_description" =>
+               "2FA is required; set it up in the console, then sign in again"
+           }
+  end
+
   describe "the client" do
     test "the terminal may not prove itself with an assertion or a secret", %{grace: grace} do
       for extra <- [
@@ -744,6 +759,31 @@ defmodule EhosWeb.SignIn.TerminalTest do
       assert body["sub"] == grace.id
     end
 
+    # D-262: the address is past its limit of refused credentials, and a good one is no refusal.
+    test "a good token is answered while its address is past the limit of refused ones",
+         %{grace: grace} do
+      %{"access_token" => credential, "refresh_token" => first} = signed_in(grace)
+      stub(EhosWeb.SettingsMock, :client_addresses?, fn -> true end)
+
+      stub(Ehos.RateLimitMock, :hit, fn
+        "anonymous:refused_credentials:" <> _address, _window, _limit, _increment ->
+          {:deny, 9_000}
+
+        key, window, limit, increment ->
+          Ehos.RateLimitImpl.hit(key, window, limit, increment)
+      end)
+
+      assert "not-a-token" |> refresh() |> json_response(429)
+      assert %{"refresh_token" => second} = first |> refresh() |> json_response(200)
+
+      assert build_conn()
+             |> put_req_header("authorization", "Bearer " <> credential)
+             |> get("/oauth/userinfo")
+             |> json_response(200)
+
+      assert %{"client_id" => "ehosctl", "token" => second} |> revoke() |> json_response(200)
+    end
+
     test "a refresh token used twice ends the sign-in", %{grace: grace} do
       %{"refresh_token" => first} = signed_in(grace)
       %{"refresh_token" => second} = refresh(first) |> json_response(200)
@@ -794,6 +834,45 @@ defmodule EhosWeb.SignIn.TerminalTest do
                "error" => "invalid_grant",
                "error_description" => "sign in expired"
              }
+    end
+
+    @tag evidence: "D-257"
+    test "a code and its refresh tokens carry how the person signed in", %{grace: grace} do
+      %{"code" => code} =
+        build_conn()
+        |> log_in_person(grace, first_factor: :mailbox)
+        |> mark(request())
+        |> authorize()
+        |> redirected_to(302)
+        |> query()
+
+      factors = %{"first" => "mailbox", "second" => nil, "second_at" => nil}
+      assert Repo.get(Code, Secret.hash(code)).data["claims"]["factors"] == factors
+
+      %{"refresh_token" => first} = code |> exchange() |> json_response(200)
+      assert row(first).data["claims"]["factors"] == factors
+
+      %{"refresh_token" => renewed} = first |> refresh() |> json_response(200)
+      assert row(renewed).data["claims"]["factors"] == factors
+    end
+
+    @tag evidence: "D-257"
+    test "a refresh token from before EHOS recorded factors counts as one factor", %{grace: grace} do
+      %{"refresh_token" => refresh_token} = signed_in(grace)
+      old = row(refresh_token)
+
+      old
+      |> Ecto.Changeset.change(data: Map.update!(old.data, "claims", &Map.delete(&1, "factors")))
+      |> Repo.update!()
+
+      %{"refresh_token" => renewed} = refresh_token |> refresh() |> json_response(200)
+
+      assert renewed
+             |> row()
+             |> Map.fetch!(:data)
+             |> Map.fetch!("claims")
+             |> Map.get("factors")
+             |> Factors.from_claims() == Factors.before_recorded()
     end
 
     test "signing the browser out does not end the terminal's sign-in", %{grace: grace} do

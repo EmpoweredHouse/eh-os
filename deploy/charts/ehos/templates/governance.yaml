@@ -178,6 +178,7 @@ metadata:
     app.kubernetes.io/component: governance
 spec:
   replicas: {{ .Values.governance.replicas }}
+  {{- include "ehos.rollingUpdate" .Values.governance.replicas | nindent 2 }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "governance") | nindent 6 }}
@@ -188,7 +189,7 @@ spec:
         app.kubernetes.io/component: governance
     spec:
       serviceAccountName: {{ $name }}
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
       # D-55: the server writes EHOS objects, so it carries its account's token again, but only in
       # its own container (the kube-api volume below), not in the migrations'.
       automountServiceAccountToken: false
@@ -235,6 +236,11 @@ spec:
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           env:
             {{- include "ehos.governanceEnv" (dict "context" . "as" "runtime") | nindent 12 }}
+            # D-263: by its pod's name a server finds that an earlier one ended in the same pod.
+            - name: POD_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
           # A terminating pod leaves the Service's endpoints at the same moment it is sent SIGTERM,
           # and the Ingress controller learns of it a little later. The pause keeps the pod serving
           # until then, so no request is routed to a closed port. The kubelet's own sleep action:

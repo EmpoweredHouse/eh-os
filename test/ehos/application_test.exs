@@ -20,22 +20,26 @@ defmodule Ehos.ApplicationTest do
       role: role,
       server?: true,
       health_port: 4001,
+      this_server: Ehos.Alerts.server("ehos-governance-0"),
       tls: nil,
       starts: Application.starts!([])
     }
 
   describe "what each role starts" do
-    test "the governance plane owns the database and the web endpoint, and no operator" do
+    # D-257: the vault refuses to start without the key of second factors, so the governance plane
+    # does too.
+    test "the governance plane owns the database, the web endpoint and the vault of second factors, and no operator" do
       children = modules(Application.children(release(:governance)))
 
       assert Ehos.Repo in children
       assert EhosWeb.Endpoint in children
+      assert Ehos.Accounts.SecondFactor.Vault in children
       refute Ehos.Operator in children
     end
 
     # D-65, D-98, D-146, D-158, #129, D-110, D-145: in a release each of them starts, and each
     # counter writes on its own timer.
-    test "a release's governance node starts the poller, the expirers, the DNS checks, the pruner, the trusted repositories and the counters" do
+    test "a release's governance node starts the poller, the expirers, the reports of changes outside EHOS, the DNS checks, the pruner, the trusted repositories and the counters" do
       children = Application.children(release(:governance))
       modules = modules(children)
 
@@ -45,6 +49,8 @@ defmodule Ehos.ApplicationTest do
             Ehos.Builds.Expirer,
             # D-203: the removal of role bindings past their end.
             Ehos.RoleBindings.Expirer,
+            # D-266: the reports of rights changed outside EHOS, in its own logs.
+            Ehos.Audit.ChangesOutside,
             Ehos.Installation.Domain.Checker,
             Ehos.Domains.Checker,
             Ehos.SignIn.Pruner,
@@ -58,6 +64,14 @@ defmodule Ehos.ApplicationTest do
             Ehos.Licensing.Caller
           ],
           do: assert(process in modules, inspect(process))
+
+      # D-263: the watch of restarts and refusals, in the pod it runs in, and the count of refusals.
+      assert Ehos.Alerts.Refusals in children
+
+      assert {Ehos.Alerts.Alive, server: %{pod: "ehos-governance-0", id: id}} =
+               List.keyfind(Enum.filter(children, &is_tuple/1), Ehos.Alerts.Alive, 0)
+
+      assert {Ehos.Alerts.Watch, server: id} in children
 
       assert {Ehos.DeploymentIdentities.Refusals, flush: true} in children
       assert {Ehos.Audit.Unrecorded, flush: true} in children
@@ -90,6 +104,24 @@ defmodule Ehos.ApplicationTest do
       assert [{Task, recorder}] = Application.four_eyes_recorded(true)
       assert recorder == (&Ehos.Installation.record_four_eyes_at_start/0)
       assert Application.four_eyes_recorded(false) == []
+    end
+
+    # #2831: a server that serves checks its key of second factors as it starts.
+    test "a server that serves checks its key of second factors; one that does not, nothing" do
+      assert [%{id: :second_factor_key_logged, start: {Task, :start_link, [logger]}}] =
+               Application.second_factor_key_logged(true)
+
+      assert logger == (&Ehos.Accounts.log_second_factor_key/0)
+
+      # Each child of a governance server has an id of its own: the supervisor refuses two of one.
+      ids =
+        Application.children(release(:governance))
+        |> Enum.map(&Supervisor.child_spec(&1, []).id)
+
+      assert :second_factor_key_logged in ids
+      assert ids == Enum.uniq(ids)
+
+      assert Application.second_factor_key_logged(false) == []
     end
 
     test "the operator starts only its own tree: no database, no endpoint" do

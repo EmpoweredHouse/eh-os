@@ -56,6 +56,7 @@ defmodule EhosWeb.DeployLive do
   alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.{Environment, Ephemeral, Templates}
+  alias Ehos.People.Parts
   alias Ehos.Promotions
   alias Ehos.Resources
   alias Ehos.Review
@@ -64,6 +65,7 @@ defmodule EhosWeb.DeployLive do
   alias EhosWeb.EnvironmentsLive
   alias EhosWeb.Forms
   alias EhosWeb.Objects
+  alias EhosWeb.PeopleParts
   alias EhosWeb.Plugs.EarlierAddresses
 
   # The choice of a new ephemeral environment: no environment's name holds a colon.
@@ -264,7 +266,7 @@ defmodule EhosWeb.DeployLive do
       </.notice>
 
       <.notice :if={@pending.preview.authority == "unchanged"} id="deploy-authority-unchanged">
-        This manifest grants the same capabilities as the version in force. The deployment changes
+        This manifest grants the same capabilities as the current version. The deployment changes
         the authority of no person in {@pending.preview.environment.name}.
       </.notice>
 
@@ -273,10 +275,10 @@ defmodule EhosWeb.DeployLive do
         id="deploy-register-needed"
       >
         <span :if={@pending.preview.authority != "unchanged"}>
-          This deployment puts another authority of {@pending.preview.application} in force in {@pending.preview.environment.name}.
+          This deployment changes the authority of {@pending.preview.application} in {@pending.preview.environment.name}.
         </span>
         <span :if={@pending.preview.diff.capabilities_opened != []}>
-          This deployment opens to an assistant what the deployment in force in {@pending.preview.environment.name} hides: {Enum.join(
+          This deployment opens these capabilities to an assistant in {@pending.preview.environment.name}: {Enum.join(
             @pending.preview.diff.capabilities_opened,
             ", "
           )}.
@@ -332,7 +334,7 @@ defmodule EhosWeb.DeployLive do
         <:item title="Authority">
           <span class="font-mono text-xs break-all">{@pending.preview.authority_digest}</span>
         </:item>
-        <:item title="In force now">
+        <:item title="Current version">
           <span id="deploy-in-force" class="font-mono text-xs break-all">
             {@pending.preview.in_force || "none"}
           </span>
@@ -408,15 +410,7 @@ defmodule EhosWeb.DeployLive do
       </.list>
 
       <.notice :if={@pending.preview.people} id="deploy-people">
-        <%= cond do %>
-          <% Map.get(@pending.preview.people, :removes) -> %>
-            With this deployment, {@pending.preview.application} stops reading the company's people. The deployment in force in {@pending.preview.environment.name} asks to read them, and this one does not.
-          <% @pending.preview.people.adds -> %>
-            This deployment asks to read the company's people. EHOS gives {@pending.preview.application} a key to identify itself in {@pending.preview.environment.name}. {@pending.preview.application} reads the people only after a person who manages people agrees there.
-          <% true -> %>
-            {@pending.preview.application} reads the company's people, as the deployment in force
-            there does, after a person who manages people agrees.
-        <% end %>
+        {people_said(@pending.preview)}
       </.notice>
 
       <%!-- D-141: a host that is the installation's mail relay, which the approver should know. --%>
@@ -1246,15 +1240,15 @@ defmodule EhosWeb.DeployLive do
      |> put_flash(
        :error,
        "EHOS accepted a later deployment of #{preview.application} there first, so it did " <>
-         "not record this one. Look at the deployment in force before you deploy again."
+         "not record this one. Look at the current deployment before you deploy again."
      )
      |> push_navigate(to: tab(preview))}
   end
 
   defp deployed({:error, :changed}, socket, preview) do
     message =
-      "The version or the assistant document in force in #{preview.environment.name} " <>
-        "changed after the preview. Preview again."
+      "The current version or the current assistant document in " <>
+        "#{preview.environment.name} changed after the preview. Preview again."
 
     {:noreply, refused(socket, [message])}
   end
@@ -1317,7 +1311,7 @@ defmodule EhosWeb.DeployLive do
   def refusal(:forbidden, environment) do
     "You cannot deploy this application to #{environment}. Ask a person who manages role " <>
       "bindings for a role that grants ehos.application.deploy there. A manifest that changes " <>
-      "the roles in force also needs ehos.application.register."
+      "the current roles also needs ehos.application.register."
   end
 
   def refusal(:not_found, environment),
@@ -1398,12 +1392,53 @@ defmodule EhosWeb.DeployLive do
   defp relay_hosts(preview),
     do: for(%{mail_relay: true} = host <- preview.egress, do: "#{host.host}:#{host.port}")
 
+  # D-81, D-259: what the deployment asks of the people, against the deployments in force there.
+  defp people_said(%{people: %{list: list} = people} = preview) do
+    parts = %Parts{list: list, checks_capabilities: people.capabilities == :check}
+
+    "This deployment asks to #{PeopleParts.said(parts)}. #{people_change(people, preview)} " <>
+      "If the ehos.yaml of this deployment says which list it asks for, the application must " <>
+      "name the list in each request for one. " <>
+      "EHOS gives #{preview.application} a key to identify itself in " <>
+      "#{preview.environment.name}. A person who manages people agrees to each part, or to " <>
+      "less, on the People page."
+  end
+
+  defp people_said(%{people: %{removes: true}} = preview) do
+    "#{people_in_force(preview)} asks to read people of the company, and this one does not. " <>
+      "Once this deployment is active, #{preview.application} cannot read them."
+  end
+
+  defp people_change(%{added: []}, preview),
+    do:
+      "That is not more than #{preview.application} asks in #{preview.environment.name} now. " <>
+        "A people agreement that holds there also covers this deployment, in the parts it gives."
+
+  defp people_change(%{added: added}, preview) do
+    said = Enum.map_join(added, " and ", &added_part/1)
+
+    "New in #{preview.environment.name} with this deployment: #{said}. If a people agreement " <>
+      "there already covers this, it applies as soon as this deployment is active."
+  end
+
+  # Each deployment there that is pending, activating or active counts, not only the newest (#2881).
+  defp people_in_force(preview) do
+    "A deployment of #{preview.application} that runs or starts in #{preview.environment.name}"
+  end
+
+  defp added_part(:list), do: "the list"
+  defp added_part(:capabilities), do: "the check"
+
   # D-140: what the deployment asks of mail, against the deployments in force there, which the
   # authority digest does not show. A mail agreement bounds what is sent whatever is asked.
+  # `mail_in_force` is the widest that those deployments ask together, so the words give it to the
+  # application, never to one deployment: no single one may ask for all of it.
 
-  defp mail_said(%{mail: nil, mail_in_force: in_force, environment: environment}) do
-    "This deployment asks to send no mail. The deployment in force in #{environment.name} " <>
-      "asks to #{Mail.asked(struct!(Mail, in_force))}. The workload stops sending mail through EHOS."
+  defp mail_said(%{mail: nil, mail_in_force: in_force} = preview) do
+    "This deployment asks to send no mail. Now, #{preview.application} asks in " <>
+      "#{preview.environment.name} to #{Mail.asked(struct!(Mail, in_force))}. " <>
+      "#{mail_counted(preview)} Once this deployment is active, the workload cannot send " <>
+      "mail through EHOS."
   end
 
   defp mail_said(%{mail: mail, mail_in_force: nil, environment: environment}) do
@@ -1412,33 +1447,50 @@ defmodule EhosWeb.DeployLive do
       "sends only what that mail agreement allows."
   end
 
-  defp mail_said(%{mail: mail, mail_in_force: in_force, environment: environment}) do
+  defp mail_said(%{mail: mail, mail_in_force: in_force} = preview) do
+    now = "in #{preview.environment.name} now"
+    asks_now = "what #{preview.application} asks #{now}"
+
     changes =
-      [
-        level_change(in_force.level, mail.level),
-        domains_change("adds replies to", mail.reply_domains -- in_force.reply_domains),
-        domains_change("drops replies to", in_force.reply_domains -- mail.reply_domains)
-      ]
-      |> Enum.reject(&is_nil/1)
+      Enum.reject(
+        [
+          level_change(in_force.level, mail.level, asks_now),
+          domains_change(
+            "It adds replies to",
+            mail.reply_domains -- in_force.reply_domains,
+            "which #{preview.application} does not ask for #{now}"
+          ),
+          domains_change(
+            "It drops replies to",
+            in_force.reply_domains -- mail.reply_domains,
+            "which #{preview.application} asks for #{now}"
+          )
+        ],
+        &is_nil/1
+      )
 
-    said =
-      case changes do
-        [] -> "as the deployment in force there does"
-        changes -> Enum.join(changes, "; ")
-      end
+    said = if changes == [], do: ["That is the same as #{asks_now}."], else: changes
 
-    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}: #{said}. The mail " <>
-      "agreement in #{environment.name} still limits what the workload sends."
+    "This deployment asks to #{Mail.asked(struct!(Mail, mail))}. #{Enum.join(said, " ")} " <>
+      "#{mail_counted(preview)} The mail agreement in #{preview.environment.name} still " <>
+      "limits what the workload sends."
   end
 
-  defp level_change(:internal, :external),
-    do: "wider than the deployment in force, which writes to people in EHOS's directory only"
+  defp mail_counted(preview) do
+    "EHOS counts together what each deployment of #{preview.application} that runs or starts " <>
+      "in #{preview.environment.name} asks."
+  end
 
-  defp level_change(:external, :internal),
-    do: "narrower than the deployment in force, which writes to any address"
+  defp level_change(:internal, :external, asks_now),
+    do: "That is wider than #{asks_now}: mail to people in EHOS's directory only."
 
-  defp level_change(_same, _level), do: nil
+  defp level_change(:external, :internal, asks_now),
+    do: "That is narrower than #{asks_now}: mail to any address."
 
-  defp domains_change(_verb, []), do: nil
-  defp domains_change(verb, domains), do: "#{verb} #{Enum.join(Enum.sort(domains), ", ")}"
+  defp level_change(_same, _level, _asks_now), do: nil
+
+  defp domains_change(_verb, [], _now), do: nil
+
+  defp domains_change(verb, domains, now),
+    do: "#{verb} #{Enum.join(Enum.sort(domains), ", ")}, #{now}."
 end

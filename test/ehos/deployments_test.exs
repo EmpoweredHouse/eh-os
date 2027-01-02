@@ -168,7 +168,7 @@ defmodule Ehos.DeploymentsTest do
       assert preview.diff.roles_grown == [{"ledger.clerk", ["ledger.flag_entry"]}]
       assert preview.register == %{needed: true, held: false}
 
-      assert ("it puts another authority in force in #{c.target.name}, which also needs " <>
+      assert ("it changes the authority of the application in #{c.target.name}, which also needs " <>
                 "ehos.application.register there") in preview.refusals
 
       assert {:ok, %{register: %{needed: true, held: true}} = allowed} =

@@ -13,10 +13,13 @@ defmodule Ehos.CITest do
   @release ".github/workflows/release-pull-request.yml"
   @architecture_checks ~w(tools/ehos_dev/lib/ehos/dev/diagrams.ex
                           tools/ehos_dev/lib/ehos/dev/maturity.ex
+                          tools/ehos_dev/lib/ehos/dev/parts.ex
                           tools/ehos_dev/lib/mix/tasks/ehos.gen.diagrams.ex
                           tools/ehos_dev/test/ehos/dev/diagrams_test.exs
                           tools/ehos_dev/test/ehos/dev/maturity_test.exs
-                          tools/ehos_dev/test/mix/tasks/ehos.gen.diagrams_test.exs)
+                          tools/ehos_dev/test/ehos/dev/parts_test.exs
+                          tools/ehos_dev/test/mix/tasks/ehos.gen.diagrams_test.exs
+                          test/architecture_workflows_test.exs)
 
   test "every page under docs/ that the code or its tests read is code to CI's filter" do
     {checks, code} = Enum.split_with(sources(), &(&1 in @architecture_checks))
@@ -81,6 +84,39 @@ defmodule Ehos.CITest do
     assert job_names() |> Enum.filter(&(&1 == "Cluster gate")) == []
   end
 
+  # #3035: GitHub gives the result `cancelled` to a job that its `timeout-minutes` ends, and skips
+  # Cluster after it as after a plan that failed.
+  test "the Cluster gate that waits closes when the plan of Cluster fails or reaches its time limit" do
+    %{"if" => condition, "steps" => [%{"env" => env}]} = jobs()["cluster-gate-closes"]
+
+    assert String.replace(condition, ~r/\s+/, " ") =~
+             "(needs.cluster.result != 'skipped' || (needs.cluster-plan.result != 'success' " <>
+               "&& needs.cluster-gate-opens.outputs.state != 'success' && !github.event.pull_request.draft))"
+
+    assert env["CLUSTER"] ==
+             "${{ needs.cluster-plan.result != 'success' && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}"
+  end
+
+  # #3035: a release's pull request never waits for Cluster, so a plan that does not end must not
+  # turn its gate red.
+  @tag :tmp_dir
+  test "the job that opens the Cluster gate gives the state it posted to the job that closes it",
+       %{tmp_dir: dir} do
+    waits = %{"FILTER" => "success", "TOUCHES" => "true", "FULL" => "false"}
+
+    assert jobs()["cluster-gate-opens"]["outputs"] == %{
+             "state" => "${{ steps.gate.outputs.state }}"
+           }
+
+    assert open_the_gate(dir, waits) == {"state=pending\n", "state=pending"}
+
+    assert open_the_gate(dir, Map.put(waits, "RELEASE", "true")) ==
+             {"state=success\n", "state=success"}
+
+    assert open_the_gate(dir, Map.put(waits, "TOUCHES", "false")) ==
+             {"state=success\n", "state=success"}
+  end
+
   # D-183: ExUnit's --slowest-modules and --slowest turn on --trace, which drops every test's
   # timeout and runs one module at a time.
   test "every cluster shard reports its slowest modules and keeps its timeouts" do
@@ -90,6 +126,110 @@ defmodule Ehos.CITest do
     assert run =~ "--formatter ExUnit.CLIFormatter --formatter Ehos.ModuleTimes"
     assert run =~ ~s(--only "$ONLY")
     refute run =~ ~r/--slowest|--trace/
+  end
+
+  # #3004: a command with no bound held a failed shard for its 2 hours, and its log was lost.
+  @tag :tmp_dir
+  test "each command that shows the cluster's state is tried when every one of them hangs",
+       %{tmp_dir: dir} do
+    state = step(cluster_jobs()["cluster"], "Show the cluster's state")
+    [_functions, commands] = String.split(state["run"], ~r/^cluster\(\) .*$/m)
+
+    commands =
+      for line <- String.split(commands, "\n", trim: true), not (line =~ ~r/^\s*#/), do: line
+
+    {output, status} = run_with_every_command_hanging(dir, state["run"])
+    bounded = bounded_commands(dir)
+
+    assert Enum.reject(commands, &(&1 =~ ~r/^(show|cluster) /)) == []
+    assert status == 0
+    assert length(bounded) == length(commands)
+    assert Enum.all?(bounded, &String.starts_with?(&1, "--kill-after=1s 6s "))
+    assert length(Regex.scan(~r/^did not end within 6 seconds: /m, output)) == length(commands)
+    assert length(bounded) * 7 < state["timeout-minutes"] * 60
+  end
+
+  # #3004: GitHub ends a cancelled job 5 minutes after the cancel, the 10 seconds it takes to stop
+  # the running step included.
+  test "a cancelled shard shows its cluster's state and removes it before GitHub ends the job" do
+    cluster = cluster_jobs()["cluster"]
+    state = step(cluster, "Show the cluster's state")
+    down = step(cluster, "Tear it down, leaving nothing")
+
+    assert state["if"] == "failure() || cancelled()"
+    assert down["if"] == "always() && steps.up.outcome != 'skipped'"
+    assert step(cluster, "Bring up the cluster from the newest release")["id"] == "up"
+    assert (state["timeout-minutes"] + down["timeout-minutes"]) * 60 + 10 < 5 * 60
+  end
+
+  test "a shard loads br_netfilter before its cluster is made" do
+    {before, [%{"id" => "up"} | _]} =
+      Enum.split_while(cluster_jobs()["cluster"]["steps"], &(&1["id"] != "up"))
+
+    assert %{
+             "name" => "Load the bridge's netfilter before a rule asks for it",
+             "run" => "sudo modprobe br_netfilter"
+           } in before
+  end
+
+  # #1816: OpenBao crashed at start, and the job did not show why.
+  @tag :tmp_dir
+  test "the cluster's state holds the logs of the pods that crash, and not of those that run",
+       %{tmp_dir: dir} do
+    state = step(cluster_jobs()["cluster"], "Show the cluster's state")
+
+    pods = """
+    ehos-gateway-1      0/1   ContainerCreating   0               10m
+    ehos-governance-1   0/1   Init:0/1            0               10m
+    ehos-mcp-1          0/1   Pending             0               10m
+    ehos-migrate-1      0/1   Completed           0               10m
+    ehos-nats-1         1/2   Running             2 (4m ago)      10m
+    ehos-openbao-1      0/1   CrashLoopBackOff    11 (3m50s ago)  10m
+    ehos-operator-1     1/1   Running             1 (9m ago)      10m
+    """
+
+    File.write!(Path.join(dir, "pods"), pods)
+
+    {output, 0} =
+      run_with_stubs(dir, state["run"], %{
+        "timeout" => ~s(shift 2; exec "$@"),
+        "sudo" => ":",
+        "docker" => ":",
+        "kubectl" => """
+        case "$*" in
+          *"get pods --no-headers") cat "#{dir}/pods" ;;
+          *--ignore-errors*) echo "log: $*" ;;
+        esac
+        """
+      })
+
+    logs =
+      Regex.scan(~r/^log: .* logs (\S+) .*--previous=(\w+)$/m, output, capture: :all_but_first)
+
+    assert logs ==
+             for(
+               pod <- ["ehos-openbao-1", "ehos-nats-1", "ehos-gateway-1"],
+               previous <- ["false", "true"],
+               do: [pod, previous]
+             )
+  end
+
+  @tag :tmp_dir
+  test "the log of each container Image started is tried when every one of them hangs",
+       %{tmp_dir: dir} do
+    logs = step(jobs()["image"], "Show the logs of every container started")
+
+    {_output, status} = run_with_every_command_hanging(dir, logs["run"])
+
+    assert status == 0
+
+    assert bounded_commands(dir) ==
+             for(
+               name <- ~w(plaintext governance operator),
+               do: "--kill-after=1s 10s docker logs #{name}"
+             )
+
+    assert is_integer(logs["timeout-minutes"])
   end
 
   # D-183: a pull request waits for the core in shards; the full run adds a shard for each other
@@ -237,6 +377,15 @@ defmodule Ehos.CITest do
 
     for job <- ~w(cluster-gate-opens cluster-gate-closes),
         do: assert(jobs()[job]["if"] =~ "github.event_name == 'pull_request'")
+  end
+
+  # #3023: GitHub ends a job with no bound of its own after 6 hours. A job that calls a reusable
+  # workflow has no `runs-on`, and GitHub takes no limit on it.
+  test "each job that runs on a runner has a time limit" do
+    on_a_runner = for {name, %{"runs-on" => _} = job} <- jobs(), do: {name, job}
+
+    assert on_a_runner != []
+    assert for({name, job} <- on_a_runner, not is_integer(job["timeout-minutes"]), do: name) == []
   end
 
   # D-200: each shard repeats about 13 minutes of setup, so the core runs in two.
@@ -541,13 +690,24 @@ defmodule Ehos.CITest do
     _ = GitCheckout.git!(repo, ["update-ref", "refs/remotes/origin/main", on_main])
     _ = GitCheckout.git!(repo, ["tag", "origin/main", on_tag])
 
-    assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
+    package = "The commit is on main, and the tag names it"
+
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_tag}) ==
+             {"::error::#{on_tag} is not on main\n", 1}
+
+    # D-268: Cluster k3s compiles the commit's dependencies only once it is on main.
+    assert release_step(dir, repo, "The commit is on main", %{}, "cluster-k3s") ==
              {"::error::#{on_tag} is not on main\n", 1}
 
     _ = GitCheckout.git!(repo, ["checkout", "--quiet", on_main])
 
-    assert release_step(dir, repo, "The commit is on main, and the tag names it", %{}) ==
-             {"", 0}
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_main}) == {"", 0}
+    assert release_step(dir, repo, "The commit is on main", %{}, "cluster-k3s") == {"", 0}
+
+    # Started by hand on `main`, which moved between the two checkouts.
+    assert release_step(dir, repo, package, %{"READ_FROM" => on_tag}) ==
+             {"::error::The k3s the cluster tests run on was read from #{on_tag}, not from " <>
+                "#{on_main}\n", 1}
 
     gh = """
     case "$2" in
@@ -596,21 +756,22 @@ defmodule Ehos.CITest do
           action(step) in ~w(actions/cache actions/cache/restore actions/cache/save),
           do: step["if"]
 
-    assert length(caches) == 7
+    assert length(caches) == 6
     assert Enum.all?(caches, &(&1 =~ "!inputs.release"))
   end
 
   # D-205: a `merged` stage that fails gives `tag` no verdict. Its own job opens an issue, as
   # `Report Cluster on main` does, for a push and for a run by hand that tags again.
-  test "a release stage that fails before it decides opens an issue on its commit" do
+  test "a release stage that fails or reaches its time limit before it decides opens an issue on its commit" do
     %{"jobs" => jobs} = YamlElixir.read_from_file!(@release)
     report = jobs["merged-fails"]
     [step] = report["steps"]
 
     assert report["needs"] == "merged"
-    # It runs on a failed `merged` exactly when `tag`, which reports a verdict, does not.
+    # It runs on a failed `merged` exactly when `tag`, which reports a verdict, does not. A job
+    # that its time limit ends is `cancelled` (#3041).
     assert report["if"] ==
-             "${{ !cancelled() && needs.merged.result == 'failure' && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}"
+             "${{ !cancelled() && (needs.merged.result == 'failure' || needs.merged.result == 'cancelled') && (needs.merged.outputs.release != 'true' || needs.merged.outputs.refused == '') }}"
 
     assert jobs["tag"]["if"] ==
              "${{ !cancelled() && needs.merged.outputs.release == 'true' && (needs.merged.result == 'success' || needs.merged.outputs.refused != '') }}"
@@ -748,235 +909,55 @@ defmodule Ehos.CITest do
     assert start["if"] == "steps.release.outputs.release == 'false'"
   end
 
-  # D-197: a branch's copy of this workflow is refused the environment that holds the App's key, so
-  # it may run on a dispatch alone, in that environment alone, and must run no code it checks out.
-  test "the CI token workflow mints only on a dispatch from main, in ci-app, and checks nothing out" do
-    %{"on" => on, "permissions" => permissions, "jobs" => jobs} =
-      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
-
-    assert Map.keys(on) == ["workflow_dispatch"]
-    assert permissions == %{}
-
-    assert [{"mint", job}] = Map.to_list(jobs)
-    assert job["environment"] == "ci-app"
-    assert job["if"] == "github.ref == 'refs/heads/main'"
-    assert job["permissions"] == %{}
-
-    assert job["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
-             ~w(actions/create-github-app-token actions/upload-artifact)
-
-    [token] = Enum.filter(job["steps"], &(&1["id"] == "token"))
-
-    assert token["with"] == %{
-             "app-id" => "${{ secrets.EHOS_CI_APP_ID }}",
-             "private-key" => "${{ secrets.EHOS_CI_APP_PRIVATE_KEY }}",
-             "owner" => "${{ github.repository_owner }}",
-             "repositories" => "ehos-ledger",
-             "permission-contents" => "read",
-             "skip-token-revoke" => "true"
-           }
-  end
-
   # #1879: the Cluster job runs the pull request's code and the dependencies it locks in every shard,
-  # so it holds no `actions: write` and no App token. One job of its own asks for the token, checks
-  # out ehos-ledger and hands it on, and runs no `mix`.
-  test "only the ehos-ledger job of the cluster tests holds actions: write, and it runs no mix" do
-    writes =
-      for {name, job} <- cluster_jobs(),
-          (job["permissions"] || %{})["actions"] == "write",
-          do: name
+  # so no job of the cluster tests holds `actions: write`, and their callers grant none.
+  test "no job of the cluster tests, nor a job that calls them, holds actions: write" do
+    called =
+      for file <- Path.wildcard(".github/workflows/*.yml"),
+          {name, %{"uses" => "./.github/workflows/cluster.yml"} = job} <-
+            YamlElixir.read_from_file!(file)["jobs"],
+          do: {"#{Path.basename(file)} #{name}", job["permissions"]}
 
-    assert writes == ["ehos-ledger"]
+    # CI, the release pull request's costly checks, and the release's oldest Kubernetes (D-268).
+    assert length(called) == 3
+
+    for {name, permissions} <- called do
+      assert {name, permissions} == {name, %{"contents" => "read", "packages" => "read"}}
+    end
+
+    for {name, job} <- cluster_jobs() do
+      refute {name, (job["permissions"] || %{})["actions"]} == {name, "write"}
+    end
 
     assert cluster_jobs()["cluster"]["permissions"] == %{
              "contents" => "read",
              "packages" => "read"
            }
-
-    ledger = cluster_jobs()["ehos-ledger"]
-    assert ledger["permissions"] == %{"contents" => "read", "actions" => "write"}
-    assert ledger["if"] == "contains(needs.shards.outputs.shards, 'cluster_full')"
-    assert ledger["outputs"] == %{"artifact-id" => "${{ steps.upload.outputs.artifact-id }}"}
-    assert "ehos-ledger" in cluster_jobs()["cluster"]["needs"]
-
-    # The full shard stops at once without the checkout, and takes it by the id no other job of
-    # the run can change.
-    steps = cluster_jobs()["cluster"]["steps"]
-
-    assert Enum.find(steps, &(&1["name"] == "ehos-ledger was checked out"))["if"] ==
-             "matrix.only == 'cluster_full' && needs.ehos-ledger.result != 'success'"
-
-    assert [download] =
-             Enum.filter(steps, &(get_in(&1, ["with", "artifact-ids"]) != nil))
-
-    assert download["with"]["artifact-ids"] == "${{ needs.ehos-ledger.outputs.artifact-id }}"
-    refute Enum.any?(steps, &(get_in(&1, ["with", "name"]) == "ehos-ledger"))
-
-    assert ledger["steps"] |> Enum.map(&action/1) |> Enum.reject(&is_nil/1) ==
-             ~w(actions/checkout ./.ci-token/.github/actions/ci-token actions/checkout
-                actions/upload-artifact)
-
-    assert ledger["steps"] |> Enum.map(& &1["run"]) |> Enum.reject(&is_nil/1) ==
-             [~s(tar -czf "$RUNNER_TEMP/ehos-ledger.tar.gz" -C ehos-ledger .)]
-
-    refute Enum.any?(cluster_jobs()["cluster"]["steps"], &((&1["uses"] || "") =~ "ci-token"))
   end
 
-  # #2285: the token reads ehos-ledger alone, a name the workflow fixes; no request carries one, and
-  # the action that asks sends the request's name and key alone.
-  test "the CI token workflow takes a request's name and key, and no repository" do
-    %{"on" => %{"workflow_dispatch" => %{"inputs" => inputs}}} =
-      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
+  # D-197: whoever may read this repository's runs may read their artifacts, caches and logs, so no
+  # workflow names the CI App's key, mints an App token or checks another repository out. This holds
+  # against a mistake: a name built by an expression, a clone or a download in a `run:`, and a
+  # workflow called from another repository pass it. The Cluster job still pulls ehos-ledger's image.
+  test "no workflow or action mints an App token or checks out another repository" do
+    files = Path.wildcard(".github/**/*.{yml,yaml}")
+    assert files != []
 
-    assert inputs |> Map.keys() |> Enum.sort() == ["public_key", "request"]
-
-    %{"inputs" => action_inputs, "runs" => %{"steps" => [step]}} =
-      YamlElixir.read_from_file!(".github/actions/ci-token/action.yml")
-
-    assert Map.keys(action_inputs) == ["github-token"]
-
-    assert step["run"] =~
-             ~s(-f request="$request" -f public_key="$public"\n)
-  end
-
-  # D-197 (#1394): a branch runs its own copy of every workflow, with the repository's secrets, and
-  # the environment refuses its copy of ci-token.yml alone, so no other workflow names the App's key
-  # or mints with it. This holds against a mistake: `toJSON(secrets)` or `secrets: inherit` passes
-  # it while the key is still a secret of the repository.
-  test "no workflow or action but the CI token workflow names the CI App's key or mints a token" do
-    naming =
-      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
-          File.read!(file) =~ ~r/EHOS_CI_APP_|create-github-app-token/,
-          do: file
-
-    assert naming == [".github/workflows/ci-token.yml"]
-  end
-
-  # D-197: the environment's rule admits any workflow on `main`, so it holds the key for this one
-  # workflow only while no other names it. GitHub reads an environment's name in any case. This
-  # holds against a mistake: a name built by an expression passes it.
-  test "no workflow or action but the CI token workflow names the ci-app environment" do
-    naming =
-      for file <- Path.wildcard(".github/**/*.{yml,yaml}"),
-          File.read!(file) =~ ~r/ci-app/i,
-          do: file
-
-    assert naming == [".github/workflows/ci-token.yml"]
-  end
-
-  @tag :tmp_dir
-  test "the CI token workflow checks a request's name and key before the key is used", %{
-    tmp_dir: tmp_dir
-  } do
-    public_key = rsa_public_key(3072)
-    request = String.duplicate("a1", 16)
-
-    assert check_request(tmp_dir, request, public_key) == {0, "request=#{request}"}
-
-    for refused <- [
-          request <> "\nrequest=" <> String.duplicate("b2", 16),
-          String.duplicate("A1", 16),
-          String.duplicate("a1", 15),
-          ""
-        ] do
-      assert check_request(tmp_dir, refused, public_key) == {1, nil}, inspect(refused)
+    for file <- files do
+      text = File.read!(file)
+      refute {file, text =~ ~r/EHOS_CI_APP_|create-github-app-token|ci-app/i} == {file, true}
     end
 
-    assert check_request(tmp_dir, request, rsa_public_key(2048)) == {1, nil}
-  end
+    others =
+      for file <- files,
+          yaml = YamlElixir.read_from_file!(file),
+          job <- [yaml["runs"] || %{} | Map.values(yaml["jobs"] || %{})],
+          step <- job["steps"] || [],
+          String.downcase(action(step) || "") == "actions/checkout",
+          repository = get_in(step, ["with", "repository"]),
+          do: {file, repository}
 
-  # Runs the workflow's own check of a request and answers its exit status and the request name it
-  # passed on to the later steps.
-  defp check_request(tmp_dir, request, public_key) do
-    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
-      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
-
-    [%{"run" => script}] = Enum.filter(steps, &(&1["id"] == "request"))
-    output = Path.join(tmp_dir, "output")
-    File.write!(output, "")
-    event = Path.join(tmp_dir, "event.json")
-    File.write!(event, JSON.encode!(%{inputs: %{public_key: Base.encode64(public_key)}}))
-
-    {_log, status} =
-      System.cmd("bash", ["-c", script],
-        env: [
-          {"REQUEST", request},
-          {"GITHUB_EVENT_PATH", event},
-          {"RUNNER_TEMP", tmp_dir},
-          {"GITHUB_OUTPUT", output}
-        ],
-        stderr_to_stdout: true
-      )
-
-    passed =
-      output |> File.read!() |> String.split("\n") |> Enum.find(&(&1 =~ ~r/^request=/))
-
-    {status, passed}
-  end
-
-  # D-197: an installation token is longer than RSA-OAEP takes in one block, which failed every
-  # mint on main. The workflow's own step encrypts a long one, and the request's key reads it back.
-  @tag :tmp_dir
-  test "the CI token workflow encrypts a token of any length to the request's key", %{
-    tmp_dir: tmp_dir
-  } do
-    private_key = :public_key.generate_key({:rsa, 3072, 65_537})
-    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} = private_key
-
-    entry =
-      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
-
-    File.write!(Path.join(tmp_dir, "public.pem"), :public_key.pem_encode([entry]))
-    File.mkdir_p!(Path.join(tmp_dir, "out"))
-    token = "ghs_" <> String.duplicate("aB3._-", 200)
-
-    %{"jobs" => %{"mint" => %{"steps" => steps}}} =
-      YamlElixir.read_from_file!(".github/workflows/ci-token.yml")
-
-    [%{"run" => script}] =
-      Enum.filter(steps, &(&1["name"] == "Encrypt the token to the request's key"))
-
-    {log, 0} =
-      System.cmd("bash", ["-c", script],
-        env: [{"TOKEN", token}, {"DIR", tmp_dir}],
-        stderr_to_stdout: true
-      )
-
-    refute log =~ token
-    assert File.ls!(Path.join(tmp_dir, "out")) |> Enum.sort() == ["key.bin", "token.enc"]
-
-    secret =
-      tmp_dir
-      |> Path.join("out/key.bin")
-      |> File.read!()
-      |> :public_key.decrypt_private(private_key,
-        rsa_padding: :rsa_pkcs1_oaep_padding,
-        rsa_oaep_md: :sha256
-      )
-
-    <<key::binary-size(64), iv::binary-size(32)>> = secret
-
-    decrypted =
-      :crypto.crypto_one_time(
-        :aes_256_cbc,
-        Base.decode16!(key, case: :lower),
-        Base.decode16!(iv, case: :lower),
-        File.read!(Path.join(tmp_dir, "out/token.enc")),
-        encrypt: false,
-        padding: :pkcs_padding
-      )
-
-    assert decrypted == token
-  end
-
-  defp rsa_public_key(bits) do
-    {:RSAPrivateKey, _, modulus, exponent, _, _, _, _, _, _, _} =
-      :public_key.generate_key({:rsa, bits, 65_537})
-
-    entry =
-      :public_key.pem_entry_encode(:SubjectPublicKeyInfo, {:RSAPublicKey, modulus, exponent})
-
-    :public_key.pem_encode([entry])
+    assert others == []
   end
 
   defp action(%{"uses" => uses}), do: uses |> String.split("@") |> hd()
@@ -1015,11 +996,40 @@ defmodule Ehos.CITest do
     {File.read!(output), status}
   end
 
+  # What the script that opens the Cluster gate gives the job that closes it, and the state it posts.
+  defp open_the_gate(dir, env) do
+    [%{"id" => "gate", "run" => script}] = jobs()["cluster-gate-opens"]["steps"]
+    gh = Path.join(dir, "gh")
+    File.write!(gh, ~s(#!/bin/sh\nprintf '%s\\n' "$@" >"#{dir}/posted"\n))
+    File.chmod!(gh, 0o755)
+    output = Path.join(dir, "output")
+    File.write!(output, "")
+
+    env =
+      Map.merge(
+        %{
+          "DRAFT" => "false",
+          "RELEASE" => "false",
+          "HEAD_SHA" => String.duplicate("a", 40),
+          "GITHUB_REPOSITORY" => "owner/repo",
+          "GITHUB_SERVER_URL" => "https://github.com",
+          "GITHUB_RUN_ID" => "1",
+          "GITHUB_OUTPUT" => output,
+          "PATH" => "#{dir}:#{System.get_env("PATH")}"
+        },
+        env
+      )
+
+    {_, 0} = System.cmd("bash", ["-e", "-c", script], env: env, stderr_to_stdout: true)
+    [state] = Regex.run(~r/^state=.*$/m, File.read!(Path.join(dir, "posted")))
+    {File.read!(output), state}
+  end
+
   # A step of release.yml's `package` on a preview by hand, run in `repo` with `gh` from `dir`: what
   # it prints and its exit status.
-  defp release_step(dir, repo, name, env) do
+  defp release_step(dir, repo, name, env, job \\ "package") do
     step =
-      YamlElixir.read_from_file!(".github/workflows/release.yml")["jobs"]["package"]["steps"]
+      YamlElixir.read_from_file!(".github/workflows/release.yml")["jobs"][job]["steps"]
       |> Enum.find(&(&1["name"] == name))
 
     env =
@@ -1035,6 +1045,31 @@ defmodule Ehos.CITest do
 
     System.cmd("bash", ["-e", "-c", step["run"]], cd: repo, env: env, stderr_to_stdout: true)
   end
+
+  # A step's script where `timeout` ends every command it is given as one that hung.
+  defp run_with_every_command_hanging(dir, script) do
+    run_with_stubs(dir, script, %{
+      "timeout" => ~s(echo "$*" >>"#{dir}/bounded"; exit 124),
+      "sudo" => ~s(exec "$@")
+    })
+  end
+
+  defp run_with_stubs(dir, script, stubs) do
+    for {name, body} <- stubs do
+      path = Path.join(dir, name)
+      # Not `sh`: on a runner it is dash, which drops the functions that bash exports.
+      File.write!(path, "#!/usr/bin/env bash\n#{body}\n")
+      File.chmod!(path, 0o755)
+    end
+
+    env = %{"PATH" => "#{dir}:#{System.get_env("PATH")}", "RUNNER_TEMP" => dir}
+    System.cmd("bash", ["-e", "-c", script], env: env, stderr_to_stdout: true)
+  end
+
+  defp bounded_commands(dir),
+    do: dir |> Path.join("bounded") |> File.read!() |> String.split("\n", trim: true)
+
+  defp step(%{"steps" => steps}, name), do: Enum.find(steps, &(&1["name"] == name))
 
   defp night(run?), do: "run=#{run?}\nfull=true\nref=#{String.duplicate("a", 40)}\n"
 

@@ -8,7 +8,13 @@ defmodule Ehos.SignIn.Settings do
   A test that needs other limits stubs them of `Ehos.SignIn.SettingsMock`; `Ehos.DataCase` stubs
   it with `Ehos.SignIn.SettingsImpl` for the rest (D-160). The implementation is chosen at compile
   time with `config :ehos, Ehos.SignIn.Settings, impl: …`.
+
+  It is a boundary of its own, which depends on nothing: `Ehos.Accounts` reads a workload's limits
+  for how long a console session lasts (D-257), and `Ehos.SignIn`, which depends on
+  `Ehos.Accounts`, reads them all.
   """
+
+  use Boundary, top_level?: true, deps: []
 
   @doc """
   A workload's sign-in limits, in seconds: `absolute` from the person's sign-in at EHOS, and

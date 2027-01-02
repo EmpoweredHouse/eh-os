@@ -8,11 +8,17 @@ defmodule EhosWeb.Plugs.APIAuth do
   disabled gives the connection `@current_scope`, with `via: :api` for the audit record.
 
   Anything else is answered 401 with a `WWW-Authenticate` challenge (RFC 6750) and reaches
-  nothing. A credential refused on its own claims, or none, is not recorded, as a console request
+  nothing.
+  Past 600 of these a minute from one address, 429 `too_many_calls` takes the place of the 401
+  (`EhosWeb.AnonymousCalls`). A credential refused on its own claims, or none, is not recorded, as a console request
   without a session is not: nothing was decided about a principal. A verified credential is
   refused on what EHOS holds: its subject is looked up, and one who does not exist is refused as
   `unknown_principal`, with no row, and one disabled as `disabled`, which is a decision on their
   state and is recorded as a refused `api.call`.
+
+  An answer to a person's credential carries the warning before the Enterprise license ends, as a
+  header (`EhosWeb.EnterpriseWarning.headers/3`); the option `licensing_node:` names the licensing
+  node whose memory it reads, the node's own by default.
 
   A credential an application's workload exchanged for a person, which names the workload
   in `act`, is admitted only by a pipeline that says `grants: true`, with a scope that holds the
@@ -33,13 +39,15 @@ defmodule EhosWeb.Plugs.APIAuth do
   alias Ehos.DeploymentIdentities
   alias Ehos.Workloads
   alias Ehos.Workloads.Workload
+  alias EhosWeb.{AnonymousCalls, EnterpriseWarning}
 
   @impl true
   def init(opts) do
     %{
       workloads: Keyword.get(opts, :workloads, false),
       deployment_identities: Keyword.get(opts, :deployment_identities, false),
-      grants: Keyword.get(opts, :grants, false)
+      grants: Keyword.get(opts, :grants, false),
+      licensing_node: Keyword.get(opts, :licensing_node)
     }
   end
 
@@ -53,6 +61,8 @@ defmodule EhosWeb.Plugs.APIAuth do
       |> assign(:current_scope, scope)
       |> assign(:credential_expires_at, claims["exp"])
       |> assign(:credential_jti, claims["jti"])
+      # D-247: the warning before the Enterprise license ends, to a person's credential.
+      |> EnterpriseWarning.headers(scope, admits.licensing_node)
     else
       {:error, reason}
       when reason in [:workload, :deployment_identity, :presented, :no_console] ->
@@ -201,9 +211,10 @@ defmodule EhosWeb.Plugs.APIAuth do
     do: ["api_refused:credential:#{claims["jti"]}", "api_refused:#{kind}:#{id}"]
 
   @doc false
-  # #980: the 401 this plug answers a credential it does not take, for `EhosWeb.Plugs.Parsers` to
-  # answer before it reads a body, as this plug would after, and for `EhosWeb.MeController` to
-  # answer a scope its context refuses as this plug answers someone disabled.
+  # #980: the 401, or the 429 in its place, this plug answers a credential it does not take, for
+  # `EhosWeb.Plugs.Parsers` to answer before it reads a body, as this plug would after, and for
+  # `EhosWeb.MeController` to answer a scope its context refuses as this plug answers someone
+  # disabled.
   @spec unauthorized(Plug.Conn.t(), atom()) :: Plug.Conn.t()
   def unauthorized(conn, reason), do: refuse(conn, reason)
 
@@ -279,22 +290,20 @@ defmodule EhosWeb.Plugs.APIAuth do
     |> refusal(reason)
   end
 
-  defp refuse(conn, :missing) do
-    conn
-    |> put_resp_header("www-authenticate", ~s(Bearer realm="ehos"))
-    |> put_status(:unauthorized)
-    |> refusal(:missing)
+  # D-262: counted against the caller's address, and past the limit answered 429 in its place.
+  defp refuse(conn, reason) do
+    AnonymousCalls.refused(conn, :api, fn conn ->
+      conn
+      |> put_resp_header("www-authenticate", challenge(reason))
+      |> put_status(:unauthorized)
+      |> refusal(reason)
+    end)
   end
 
-  defp refuse(conn, reason) do
-    conn
-    |> put_resp_header(
-      "www-authenticate",
-      ~s(Bearer realm="ehos", error="invalid_token", error_description="#{reason}")
-    )
-    |> put_status(:unauthorized)
-    |> refusal(reason)
-  end
+  defp challenge(:missing), do: ~s(Bearer realm="ehos")
+
+  defp challenge(reason),
+    do: ~s(Bearer realm="ehos", error="invalid_token", error_description="#{reason}")
 
   defp refusal(conn, reason) do
     conn
@@ -326,7 +335,9 @@ defmodule EhosWeb.Plugs.APIAuth do
     do: "This installation does not know who your credential names. Sign in again."
 
   defp message(:workload),
-    do: "An application's credential may only read the people and send mail."
+    do:
+      "An application's credential may only read the people, check what they may do in the " <>
+        "application, and send mail."
 
   defp message(:no_console),
     do:

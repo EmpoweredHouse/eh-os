@@ -193,7 +193,7 @@ defmodule EhosWeb.TerminalsAPITest do
                |> json_response(403) == %{
                  "error" => "forbidden",
                  "message" =>
-                   "You cannot invite, rename, disable or enable people, reset their passwords, or sign out their terminals. Ask a person who manages role bindings for a role that grants ehos.people.manage."
+                   "You cannot invite, rename, disable or enable people, reset their passwords, give them codes, or sign out their terminals. Ask a person who manages role bindings for a role that grants ehos.people.manage."
                }
       end
 
@@ -213,7 +213,7 @@ defmodule EhosWeb.TerminalsAPITest do
              |> json_response(403) == %{
                "error" => "forbidden",
                "message" =>
-                 "You cannot invite, rename, disable or enable people, reset their passwords, or sign out their terminals. Ask a person who manages role bindings for a role that grants ehos.people.manage."
+                 "You cannot invite, rename, disable or enable people, reset their passwords, give them codes, or sign out their terminals. Ask a person who manages role bindings for a role that grants ehos.people.manage."
              }
 
       assert live?(issued)

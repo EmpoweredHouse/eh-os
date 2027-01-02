@@ -62,7 +62,7 @@ defmodule Mix.Tasks.Ehos.Events.Apps do
   defp arch(architecture) when architecture in ["aarch64", "arm64"], do: {:ok, "arm64"}
   defp arch(other), do: {:error, "ehosctl is not released for Linux on #{other}"}
 
-  # eh-os's Erlang and Elixir, which the template pins too.
+  # eh-os's Erlang and Elixir, which the images that make the applications run.
   defp toolchain do
     pins =
       for line <- File.stream!(Ehos.Dev.path(".tool-versions")),

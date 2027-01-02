@@ -60,9 +60,10 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       assert connect(node, 10_250) == "blocked"
     end
 
-    # D-232, D-233: the stores check no password of their own, so their proxy alone reaches them.
+    # D-232, D-233, D-244: the stores check no password of their own, so their proxy alone reaches
+    # them.
     test "not the log stores themselves, nor their proxy's own port" do
-      for component <- ["telemetry-store", "telemetry-platform-store"] do
+      for component <- ["telemetry-store", "telemetry-platform-store", "telemetry-security-store"] do
         store = pod_ip!(namespace(), "app.kubernetes.io/component=#{component}")
         assert connect(store, 9428) == "blocked", "the governance plane reached #{component}"
       end
@@ -133,8 +134,8 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       assert results["https://140.82.113.21/"] =~ "selfsigned_peer"
 
       log = proxy_log()
-      assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT example\.com:443 }
-      assert log =~ ~r{TCP_DENIED/200 \d+ CONNECT 140\.82\.113\.21:443 }
+      assert log =~ ~r{TCP_DENIED/200 CONNECT example\.com:443 }
+      assert log =~ ~r{TCP_DENIED/200 CONNECT 140\.82\.113\.21:443 }
     end
 
     # #692: a tunnel opened to the token host carries TLS for that host alone, not for GitHub's API
@@ -154,7 +155,7 @@ defmodule Ehos.Cluster.GovernanceEgressTest do
       # Squid's termination, after the CONNECT it admitted, not a failure on the way: two more
       # tunnels to the token host end with nothing opened upstream.
       terminated = fn ->
-        ~r{NONE_NONE/200 0 CONNECT token\.actions\.githubusercontent\.com:443 - HIER_NONE}
+        ~r{NONE_NONE/200 CONNECT token\.actions\.githubusercontent\.com:443 sni=\S+ tls=terminate }
         |> Regex.scan(proxy_log())
         |> length()
       end

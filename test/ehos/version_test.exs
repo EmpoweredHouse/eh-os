@@ -3,12 +3,14 @@ defmodule Ehos.VersionTest do
 
   alias Ehos.Applications.EhosYaml
   alias Ehos.Applications.Manifest
+  alias Ehos.Assistants.Document, as: AssistantDocument
+  alias Ehos.Landscape.Document, as: GraphDocument
 
   @moduletag evidence: "D-91"
 
   doctest Ehos.Version
 
-  test "accepts every ehos.yaml and manifest version the checks take, oldest first" do
+  test "accepts every ehos.yaml, manifest, bundle, graph and assistant version, oldest first" do
     assert Ehos.Version.accepts() == [
              "ehos.yaml/v1",
              "ehos.yaml/v2",
@@ -18,6 +20,7 @@ defmodule Ehos.VersionTest do
              "ehos.yaml/v6",
              "ehos.yaml/v7",
              "ehos.yaml/v8",
+             "ehos.yaml/v9",
              "ehos.manifest/v1",
              "ehos.manifest/v2",
              "ehos.manifest/v3",
@@ -27,12 +30,22 @@ defmodule Ehos.VersionTest do
              "ehos.manifest/v7",
              "ehos.manifest/v8",
              "ehos.manifest/v9",
-             "ehos.manifest/v10"
+             "ehos.manifest/v10",
+             "ehos.manifest/v11",
+             "ehos.bundle/v1",
+             "ehos.bundle/v2",
+             "ehos.bundle/v3",
+             "ehos_contract.graph/v1",
+             "eh_os_contract.graph/v1",
+             "ehos.assistant/v1"
            ]
 
     # A version a check starts to take is listed with it, without anyone remembering to.
     assert Enum.all?(EhosYaml.versions(), &(&1 in Ehos.Version.accepts()))
     assert Enum.all?(Manifest.versions(), &(&1 in Ehos.Version.accepts()))
+    assert Enum.all?(Ehos.Bundle.versions(), &(&1 in Ehos.Version.accepts()))
+    assert Enum.all?(GraphDocument.versions(), &(&1 in Ehos.Version.accepts()))
+    assert Enum.all?(AssistantDocument.versions(), &(&1 in Ehos.Version.accepts()))
   end
 
   test "every interface is named and versioned as <name>/v<N>" do
@@ -101,6 +114,15 @@ defmodule Ehos.VersionTest do
     release = Ehos.Version.release(commit: "abc")
 
     for field <- ["chart", "modules", "migrates"], do: refute(Map.has_key?(release, field))
+  end
+
+  # D-268: `ehosctl local` refuses to upgrade a cluster older than this, and k3d cannot move a
+  # cluster to another k3s. 1.37 for the fault D-148 found on 1.36.
+  @tag evidence: "D-268"
+  test "a release always names the oldest Kubernetes a local cluster may run, as major.minor" do
+    assert Ehos.Version.oldest_kubernetes() == "1.37"
+    assert Ehos.Version.release(commit: "abc")["oldest_kubernetes"] == "1.37"
+    refute Map.has_key?(Ehos.Version.describe(commit: "abc"), "oldest_kubernetes")
   end
 
   defp mock_commit(commit),

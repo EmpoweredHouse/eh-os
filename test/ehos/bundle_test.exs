@@ -4,6 +4,7 @@ defmodule Ehos.BundleTest do
   use ExUnit.Case, async: true
 
   alias Ehos.Bundle
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-146"
 
@@ -80,9 +81,10 @@ defmodule Ehos.BundleTest do
   # EHOS will read an index from a request: a body of wrong entries costs what 512 of them do.
   test "refuses a list or a mapping far past its bounds before the schema reads it" do
     many = for _n <- 1..40_000, do: %{"x" => 1}
-    {time, {:error, [reason]}} = :timer.tc(fn -> Bundle.validate(index(many)) end)
+    many = index(many)
+    {reductions, {:error, [reason]}} = Reductions.counted(fn -> Bundle.validate(many) end)
     assert reason.path == ["graph"]
-    assert time < 100_000
+    assert reductions < 1_000_000, "took #{reductions} reductions"
 
     keys = Map.new(1..40_000, &{"k#{&1}", &1})
     assert {:error, [%{path: []}]} = Bundle.validate(Map.merge(index(), keys))
@@ -90,10 +92,11 @@ defmodule Ehos.BundleTest do
 
   test "says at most 50 reasons, each cut to 256 characters, at the worst its bounds let through" do
     wrong = for _n <- 1..512, do: %{"path" => 1, "bytes" => "x", "sha256" => nil}
-    {time, {:error, reasons}} = :timer.tc(fn -> Bundle.validate(index(wrong)) end)
+    wrong = index(wrong)
+    {reductions, {:error, reasons}} = Reductions.counted(fn -> Bundle.validate(wrong) end)
     assert length(reasons) == 51
     assert List.last(reasons).message =~ ~r/^and \d+ more, not listed$/
-    assert time < 2_000_000
+    assert reductions < 20_000_000, "took #{reductions} reductions"
 
     long = String.duplicate("k", 10_000)
     assert {:error, [%{path: [key]}]} = Bundle.validate(Map.put(index(), long, true))

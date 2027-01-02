@@ -9,15 +9,17 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
       $ mix ehos.gen.diagrams          # writes the outputs, and the pages' generated regions
       $ mix ehos.gen.diagrams --check  # fails if an output differs from its source, a generated
                                        # region from maturity.yml, or a source, a page or
-                                       # maturity.yml breaks a rule, or a document under docs/
-                                       # holds a Mermaid block
+                                       # maturity.yml breaks a rule, a summary page leaves out
+                                       # a role of EHOS's image, or a document under docs/ holds
+                                       # a Mermaid block
 
   `--sources` and `--out` read and write other directories, and `--skip-pages` leaves the pages
   out, for a test.
 
   `mix check` runs the `--check` form, so an output edited by hand, left behind by its source, or
   linked from no page fails CI, and so does a concept's Maturity, Records or Known gaps line, or an
-  area page's table, edited by hand. See `Ehos.Dev.Diagrams`, `Ehos.Dev.Maturity` and `EhosDiagrams`.
+  area page's table, edited by hand. See `Ehos.Dev.Diagrams`, `Ehos.Dev.Maturity`,
+  `Ehos.Dev.Parts` and `EhosDiagrams`.
   """
 
   use Mix.Task
@@ -25,6 +27,7 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
 
   alias Ehos.Dev.Diagrams
   alias Ehos.Dev.Maturity
+  alias Ehos.Dev.Parts
   alias EhosDiagrams.Generator
 
   @impl Mix.Task
@@ -65,11 +68,11 @@ defmodule Mix.Tasks.Ehos.Gen.Diagrams do
     if opts[:check], do: check(wanted), else: Generator.write(wanted, orphans)
     orphans = if opts[:check], do: orphans, else: []
 
-    # The pages, and the badges they show (D-106), unless a test renders elsewhere.
+    # The pages, the badges they show (D-106) and the parts they name (D-258), unless a test renders elsewhere.
     pages =
       if opts[:skip_pages],
         do: [],
-        else: Diagrams.page_problems(out) ++ maturity(opts[:check])
+        else: Diagrams.page_problems(out) ++ maturity(opts[:check]) ++ Parts.problems()
 
     count = Enum.count(wanted, fn {path, _svg} -> String.ends_with?(path, ".svg") end)
 

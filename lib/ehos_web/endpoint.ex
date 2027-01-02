@@ -2,22 +2,27 @@ defmodule EhosWeb.Endpoint do
   @moduledoc """
   Takes every HTTP request of the console and the API: it serves the static files and the
   LiveView socket, reads the session and the body, and hands the rest to `EhosWeb.Router`. Every
-  request, a socket's included, is wrapped by `EhosWeb.Endpoint.ForceSSLFirst` and
-  `EhosWeb.Endpoint.Nosniff`, and over HTTPS the session cookie is `Secure` and named `__Host-`.
+  request, a socket's included, is wrapped by `EhosWeb.Endpoint.ForceSSLFirst`,
+  `EhosWeb.Plugs.LongPollBody`, `EhosWeb.Plugs.CloseAfterLargeBody` and
+  `EhosWeb.Endpoint.DefaultHeaders`, and over HTTPS the session cookie is `Secure` and named
+  `__Host-`.
   """
   use Phoenix.Endpoint, otp_app: :ehos
 
   alias EhosWeb.Plugs.BodyReader
 
+  # D-46: after `use Phoenix.Endpoint`, whose sockets it answers before, and first, so what the
+  # others below add to an answer reaches its refusal too.
+  @before_compile EhosWeb.Plugs.LongPollBody
   # #847: after `use Phoenix.Endpoint`, so a request over plain HTTP is only redirected, before
-  # Phoenix dispatches the sockets; before Nosniff, which then wraps the redirect too.
+  # Phoenix dispatches the sockets; before DefaultHeaders, which then wraps the redirect too.
   @before_compile EhosWeb.Endpoint.ForceSSLFirst
   # D-250: after ForceSSLFirst, so it wraps the redirect, the sockets and the static files too: a
   # request whose body is past 64 KiB, or chunked, closes its connection after the answer, so that
   # what is left unread is not read to keep the connection open.
   @before_compile EhosWeb.Plugs.CloseAfterLargeBody
   # #794: after `use Phoenix.Endpoint`, so it wraps every answer, the errors Phoenix renders included.
-  @before_compile EhosWeb.Endpoint.Nosniff
+  @before_compile EhosWeb.Endpoint.DefaultHeaders
 
   # The session will be stored in the cookie and signed,
   # this means its contents can be read but not tampered with.
@@ -31,15 +36,17 @@ defmodule EhosWeb.Endpoint do
   # The session's options are read when a connection arrives: the cookie is `Secure` whenever the
   # console's public address is HTTPS, which the release learns at start. A frame from the browser
   # is an event or an upload's chunk of 64 kB, so it is refused beyond 256 KiB, where WebSockAdapter
-  # would take 10 MB. A message sent across frames is bounded in config.exs. The long-poll fallback
-  # reads a request of up to 8 MB, which Phoenix offers no option to lower (D-46). #2306: a message
+  # would take 10 MB. A message sent across frames is bounded in config.exs. A request of the
+  # long-poll fallback, which may join several messages, is refused beyond 512 KiB before Phoenix,
+  # which would read 8 MB, sees it (EhosWeb.Plugs.LongPollBody, D-46). #2306: a message
   # larger than 250,000 bytes (the bound / 16) is decoded in a process of its own whose heap stops
   # at 4,000,000 words, 32 MB, and the socket closes past it. The costliest shapes of a 256 KiB
   # WebSocket message measured, a list of empty objects and deep nesting, need about 1,750,000
-  # words: the bound is twice that, and a long-poll request of 8 MB that needs more closes its
-  # socket.
+  # words: the bound is twice that, and a long-poll message of up to 512 KiB that needs more closes
+  # its socket.
   # D-233: nor does a socket's connection, for the same reason as a request's.
-  socket "/live", Phoenix.LiveView.Socket,
+  # D-261: only a signed-in person opens it.
+  socket "/live", EhosWeb.LiveSocket,
     websocket: [
       connect_info: [session: {__MODULE__, :session_options, []}],
       max_frame_size: 262_144,
@@ -64,8 +71,8 @@ defmodule EhosWeb.Endpoint do
   # /ehos_design/icons/. Their paths carry no version, so they are cached for a day and then
   # revalidated by their ETag. The icon's SVG is served from the console's origin, so a browser
   # that opens it as a page must run nothing in it: every file of the package gets the policy,
-  # which a font or an image loaded by a page ignores. EhosWeb.Endpoint.Nosniff gives each answer
-  # nosniff.
+  # which a font or an image loaded by a page ignores. EhosWeb.Endpoint.DefaultHeaders gives each
+  # answer nosniff.
   plug Plug.Static,
     at: "/",
     from: {:ehos_design, "priv/static"},
@@ -73,13 +80,16 @@ defmodule EhosWeb.Endpoint do
     only: ~w(ehos_design),
     cache_control_for_etags: "public, max-age=86400",
     headers: %{
-      "content-security-policy" => "default-src 'none'; style-src 'unsafe-inline'; sandbox"
+      "content-security-policy" =>
+        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; sandbox"
     }
 
   # Code reloading can be explicitly enabled under the
   # :code_reloader configuration of your endpoint.
   if code_reloading? do
     socket "/phoenix/live_reload/socket", Phoenix.LiveReloader.Socket
+    # The reloader's frame runs a script of its own.
+    plug :delete_resp_header, "content-security-policy"
     plug Phoenix.LiveReloader
     plug Phoenix.CodeReloader
     plug Phoenix.Ecto.CheckRepoStatus, otp_app: :ehos

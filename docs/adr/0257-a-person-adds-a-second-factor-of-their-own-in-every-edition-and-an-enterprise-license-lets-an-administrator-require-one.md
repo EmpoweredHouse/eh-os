@@ -9,6 +9,20 @@ consulted: [D-24, D-35, D-47, D-64, D-89, D-113, D-163, D-203, D-208, D-212, D-2
 
 *Accepted by Emil on 22 December 2026, after the red team changed it. Not built yet.*
 
+*Amended on 27 December 2026 ([#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942)):* "Not
+built yet" and "Nothing is built yet" no longer hold. A person's own second factors, the codes that
+stand in for a mailbox, the removals and the command on the server are built and released in EHOS
+0.48.0 and 0.49.0. The requirement is built with
+[#2952](https://github.com/EmpoweredHouse/eh-os/issues/2952). The plan
+[a-second-factor-at-sign-in.md](../plans/a-second-factor-at-sign-in.md) says what is left.
+
+*Amended on 28 December 2026 (the user's decision of 27 December 2026 on
+[#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):* after the last Enterprise license
+that names `required_second_factor` ends, the requirement no longer stays complete. It covers only
+the people whose accounts existed at that end, a day not reached by then does not start, and a
+renewal covers everyone again with 7 days for the people it adds. "Community and Enterprise" and
+"Confirmation" say it in full.
+
 ## In short
 
 A person signs in to EHOS with a password or a mailed link. Whoever steals that password can open
@@ -177,6 +191,35 @@ password. The user chose all four on 22 December 2026.
   person who signed in with a link that EHOS **mailed** has shown the mailbox already. Where the
   installation sends no mail, a holder of `ehos.people.manage` gives the person a code that works once
   and expires, and a link that someone handed over does not replace it. The same holds after a removal.
+  *Amended on 25 December 2026 ([#2922](https://github.com/EmpoweredHouse/eh-os/issues/2922), the
+  user's decision on [#2913](https://github.com/EmpoweredHouse/eh-os/issues/2913)):* a sign-in does
+  not show the mailbox for a first factor, with a password or with a link that EHOS mailed. Only two
+  things show it, each once: a link that EHOS mails to the person for this purpose, or a code as
+  above. That code is a people manager's where EHOS sends no mail, or the one that the command on the
+  server prints. So a sign-in link that someone forwarded cannot add a factor and lock its owner out.
+  The link for a first factor is bound to the person, not to the browser that asked for it. A person
+  who forwards that link too lets its holder add a factor. The cost is one more mail, for the first
+  factor only. `test/ehos/accounts/own_second_factors_test.exs`, "with a session signed in with a
+  link alone, is refused", holds the refusal.
+  *Amended on 27 December 2026 (the user's decision on
+  [#2943](https://github.com/EmpoweredHouse/eh-os/issues/2943)):* the link for a first factor works
+  only in the browser session that asked for it, not in any browser signed in as the person. Another
+  session refuses it, does not use it up, and tells the person to open it in the browser that asked
+  or to ask for a new link there. The session is its sign-in: a renewal of the session, and a sign-in
+  again by the person over their own session that opens the console, keep the link working. A new
+  session does not, nor a sign-in again from a session that the requirement leaves only the page
+  that adds a factor: the person asks for a new link there. So a link that the person asks for, and
+  that someone else holds, adds no factor in that other person's browser. A link mailed before an
+  installation takes this change works nowhere, and the person asks for a new one. A code from a
+  people manager or from the command on the server stays as above. What stays open: someone signed in
+  as the person with a forwarded mail, who asks for the link in their own browser and is forwarded
+  that mail too, adds a factor. Refusing the link to a session signed in with a mailed link does not
+  close it, since the holder of the mail can set a password and sign in with it; the user decided on
+  28 December 2026 against that cost. What limits it: the mail says to open the link only in the
+  browser that asked, and not to open it if the person did not ask; EHOS mails the person when a
+  factor is added; a people manager can remove the factors.
+  `test/ehos/accounts/own_second_factors_test.exs`, "with the link asked for in another session of
+  the person, is refused and leaves the link to that session", holds the refusal.
 - **A change of email address is confirmed from both mailboxes**, the old one and the new one. Today
   the new one is enough, so a thief with the password could first make the mailbox theirs. A person
   who has lost the old mailbox uses a code from a people manager instead.
@@ -196,6 +239,10 @@ password. The user chose all four on 22 December 2026.
   administrator. The command works for any person, as today's command that prints an invitation
   does. It removes any factors, ends the sessions and prints a sign-in link that also lets them add
   a first factor.
+  *Amended on 27 December 2026 ([#2942](https://github.com/EmpoweredHouse/eh-os/issues/2942)):* the
+  command prints two things: a link that resets the password, and, apart from it, a code that
+  stands in for the mailbox, as the amendment of 25 December 2026 asks. The link alone does not let
+  the person add a first factor (`Ehos.Release.reset_second_factor/1`).
   [D-208](0208-the-company-that-owns-an-installation-owns-its-cloud-account-keeps-a-recovery-kit-and-with-no-administrator-left-gets-in-through-the-provider.md)
   says how a company reaches the server when no installation administrator is left either.
 - **Each of these is an audit record, and mail to the person.** The mail names the change and never
@@ -231,6 +278,35 @@ password. The user chose all four on 22 December 2026.
 - **When the EE license lapses, the requirement stays in force**, also for a person who joins later
   and for a start date not reached yet, since it narrows access (D-212). An administrator can turn it
   off. To turn it on again needs a license.
+  *Amended on 28 December 2026 (the user's decision of 27 December 2026 on
+  [#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):* a complete requirement after a
+  lapse gave a company no reason to renew: it could buy one license, turn the requirement on, and
+  keep it. The requirement now ends partly. A lapse is D-247's: the `exp` of the last EE license
+  that names the feature, or the moment the installation stores its revocation. A gap before a
+  license bought ahead is no lapse (D-212).
+  - If the date had come by the lapse, the requirement stays in force for each person whose
+    account existed then (made before that second). They still cannot remove their last factor. No
+    person loses a protection they had, so D-212's rule holds.
+  - A person who joins after the lapse is not covered: they sign in without a second factor, are
+    neither mailed nor reminded, and can add one of their own, and remove it. The console and
+    `ehosctl` say how many people the requirement does not cover, and why.
+  - A date not reached by the lapse does not start: the requirement covers nobody.
+  - A renewal, a write of licenses that brings the end of the cover back into the future, covers
+    everyone again. Each person it adds, whose account existed at the renewal and whom the
+    requirement did not cover at the lapse, needs a factor from 7 days after the day of the
+    renewal, or from the date if later, with the mail and the reminder a new date gives.
+  - Turning the requirement off, or putting the date back, needs no license, as before. A date
+    put back after the lapse moves the date of the people the requirement covers, and covers
+    nobody else, nor fewer people: whom it covers follows the date as it stood at the lapse (the
+    user's decision of 29 December 2026). Otherwise putting the date back after a lapse would
+    release everyone, as a date not reached by the lapse covers nobody.
+
+  The end is known ahead from the stored licenses, so the answer follows the clock alone, never
+  when a page opens or a job runs. What this gives up: an account made after a lapse can be less
+  protected than the others, and a company where few people join loses little if it does not
+  renew. Rejected: the requirement complete (no reason to renew), and the requirement off at the
+  lapse (a late invoice would weaken sign-in for the whole company, against D-212). How it is
+  built is on #2961.
 - The requirement may move to CE later; D-212 allows that direction and forbids the other. So a
   person's own second factor, once released in CE, can never become paid.
 
@@ -329,6 +405,14 @@ Nothing is built yet. The steps must write these tests, tagged `D-257`:
 - With a lapsed license, the requirement still refuses, also a person who joined after the lapse, and
   a date not reached yet still starts it; it can be turned off, and turning it on is
   refused as `enterprise_required`.
+  *Amended on 28 December 2026 ([#2961](https://github.com/EmpoweredHouse/eh-os/issues/2961)):*
+  with a lapsed license, the requirement refuses each person whose account existed at the lapse and
+  nobody who joined after it, an account made in the second of the lapse included; a date not
+  reached by then does not start; a revocation, a gap before a license bought ahead, the revocation
+  of that license before it starts, a renewal and a second lapse each give the answer above, before
+  any job runs; a date put back after the lapse moves the date of the people it covers and releases
+  none; it can be turned off, and turning it on is refused as `enterprise_required`.
+  `test/ehos/accounts/second_factor_cover_test.exs` holds it.
 - Each removal and each change of the requirement leaves an audit record
   ([FM-21](../TESTING.md#authority) for the refusals).
 

@@ -11,6 +11,8 @@ defmodule Ehos.Audit.PlansTest do
   alias Ehos.Applications.Application
   alias Ehos.Audit
   alias Ehos.Audit.Event
+  alias Ehos.FreshTable
+  alias Ehos.QueryPlans
 
   @moduletag evidence: "D-39"
 
@@ -48,7 +50,7 @@ defmodule Ehos.Audit.PlansTest do
     of_two = person_fixture()
     bind_role(of_two, "ehos.application_administrator", {:application, retired.id})
     bind_role(of_two, "ehos.application_administrator", {:application, hd(busy).id, gone.id})
-    fresh_record!()
+    FreshTable.create!("audit_events")
     start = DateTime.add(DateTime.utc_now(), -730 * 86_400, :second)
 
     rows =
@@ -270,28 +272,6 @@ defmodule Ehos.Audit.PlansTest do
     end
   end
 
-  # #2511: the plans are read on a table that holds the test's rows only, with every index the
-  # migrations built on audit_events, under its own name. On audit_events itself, every test that
-  # wrote to it and rolled back left its rows dead in its pages, which ANALYZE counts outside any
-  # transaction: 82,000 pages for 20,000 rows on a test database after a few runs, and plans that
-  # changed with them. A temporary table of the same name is read first, by this test's transaction
-  # only, and goes with it.
-  defp fresh_record! do
-    %{rows: indexes} =
-      Repo.query!(
-        "SELECT indexdef FROM pg_indexes " <>
-          "WHERE schemaname = current_schema() AND tablename = 'audit_events'"
-      )
-
-    Repo.query!("CREATE TEMPORARY TABLE audit_events (LIKE audit_events INCLUDING DEFAULTS)")
-
-    for [index] <- indexes,
-        do:
-          Repo.query!(
-            String.replace(index, ~r/ ON \S+\.audit_events /, " ON pg_temp.audit_events ")
-          )
-  end
-
   defp applications!(count) do
     now = DateTime.utc_now(:second)
 
@@ -315,33 +295,17 @@ defmodule Ehos.Audit.PlansTest do
   # not. Nor may it take a bitmap scan, which reads an index in no order and sorts after. So the
   # plan names the index that gives the page its order: the place's own, or the record's time,
   # walked back until the page is full. Sorts stay on: the walk back by time sorts what it finds,
-  # and a test with sorts off passes the read that takes it (#2511). fresh_record!/0 keeps the
+  # and a test with sorts off passes the read that takes it (#2511). FreshTable keeps the
   # costs still from run to run instead.
   defp plan(scope, opts, mode) do
     {sql, params} =
       statement(fn -> {:ok, _} = Audit.list_events(scope, fn _ids -> %{} end, opts) end)
 
-    name = "audit_plan_#{System.unique_integer([:positive])}"
-    values = Enum.map_join(params, ", ", &literal/1)
-
-    Repo.query!("SET LOCAL plan_cache_mode = force_#{mode}_plan")
     Repo.query!("SET LOCAL enable_seqscan = off")
     Repo.query!("SET LOCAL enable_bitmapscan = off")
 
-    Repo.query!("PREPARE #{name} AS " <> sql)
-    # Not in an `after`: a failed EXPLAIN aborts the transaction, and a DEALLOCATE then would hide
-    # its error. The statement left prepared on the connection has a name no other test uses.
-    plan = Repo.query!("EXPLAIN (COSTS OFF) EXECUTE #{name}(#{values})").rows
-    Repo.query!("DEALLOCATE #{name}")
-    Enum.map_join(plan, "\n", &hd/1)
+    sql |> QueryPlans.both(params) |> Keyword.fetch!(mode)
   end
-
-  # EXECUTE takes its values in its own text: the ids the query compares, each place's as an array,
-  # a later page's cursor, and the page's limit.
-  defp literal(<<_::128>> = uuid), do: "'#{Ecto.UUID.load!(uuid)}'"
-  defp literal([<<_::128>> = uuid]), do: "'{#{Ecto.UUID.load!(uuid)}}'"
-  defp literal(%DateTime{} = at), do: "'#{DateTime.to_iso8601(at)}'"
-  defp literal(limit) when is_integer(limit), do: Integer.to_string(limit)
 
   defp statement(fun) do
     test = self()

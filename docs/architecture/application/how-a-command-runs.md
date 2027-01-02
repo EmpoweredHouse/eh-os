@@ -43,7 +43,8 @@ application logs of a request reaches the log store EHOS keeps
 7. **Reactions.** Those the contract runs in the transaction run before it commits: read models
    updated, policies issuing further commands, effects whose failure undoes everything. The rest run
    after it commits: effects on outside systems retried as jobs, reactions that follow the log, and
-   what the application publishes, handed to the relay.
+   what the application publishes, which the relay hands to the application's bus proxy
+   ([how an event crosses a boundary](../system/event-delivery.md)).
 
 A command refused for who is calling, or by a rule, changes nothing. A command that fails on a
 defect leaves a record that it failed, never its message.
@@ -61,7 +62,7 @@ A command from the application's own code, a reaction or a system the domain nam
 the credential: it is held to what the contract says that actor may issue, and a refusal leaves no
 row.
 
-The target is that the actor an application's seed acts as is held instead to its domain's list
+The actor an application's seed acts as is held instead to its domain's list
 of what it may not issue. It may issue every other command or recording a person may, in every
 scope, never one kept for the person its unit names
 ([D-204](../../adr/0204-a-domain-declares-its-seed-actor-once-which-may-issue-what-any-of-its-people-may-except-what-the-domain-names-and-no-command-names-it-in-by.md)).
@@ -96,12 +97,10 @@ machine and in tests, the application's configuration may allow it
   ([#94](https://github.com/EmpoweredHouse/eh-os/issues/94), [G-9](../../ADR.md#g-9)).
 - **No application calls another as itself**, and acting for a person in another application is
   not designed beyond pages using that person's own credential ([G-2](../../ADR.md#g-2), [G-3](../../ADR.md#g-3)).
-- **The seed acts in every process.** EHOS marks the seed run, but the engine that EHOS pins does
-  not require the mark. Today any of the application's code can act as the seed, in production too,
-  and the seed cannot record a listed inbound fact
+- **An application on an older engine.** The engine requires the mark of the seed run from
+  ehos_contract 0.23.0. In an application on an earlier version, any of its code can act as the
+  seed, in production too, and the seed cannot record a listed inbound fact
   ([D-221](../../adr/0221-the-seed-actor-acts-only-in-the-seed-run-ehos-starts-and-may-also-record-the-inbound-facts-its-declaration-lists.md)).
-- **What is published reaches nowhere** outside the application yet
-  ([how an event crosses a boundary](../system/event-delivery.md)).
 
 ## Where the detail is
 

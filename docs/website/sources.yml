@@ -1,0 +1,343 @@
+# The source of each statement on the public pages of docs/website/.
+#
+# One entry for each statement: `says` is the statement in short, `source` the page it comes from,
+# and `concepts` the concepts of docs/architecture/maturity.yml it depends on. Every concept is
+# Built, or `note` says which part of it works today. An empty list is a statement about the market
+# or a summary. `images` lists the pictures a page shows. This file is not for publication.
+
+pages:
+  story/the-problem.md:
+    statements:
+      - says: "AI agents make an application fast to write, not cheaper to run; the list of the work that stays"
+        source: docs/why-ehos.md
+        concepts: []
+      - says: "The costs of a bought product"
+        source: docs/why-ehos.md
+        concepts: []
+      - says: "Software moves away from what the company agreed, and no error shows"
+        source: docs/ARCHITECTURE.md
+        concepts: []
+      - says: "Two things are needed: the agreement in a form software can use, and a record in the same words"
+        source: docs/ARCHITECTURE.md
+        concepts: [contract-declarations, what-is-recorded]
+  story/the-idea.md:
+    statements:
+      - says: "EHOS deploys applications, controls access, records decisions and connects applications"
+        source: README.md
+        concepts: []
+      - says: "What a contract names"
+        source: docs/architecture/agreement/contract-declarations.md
+        concepts: [contract-declarations]
+      - says: "The process owner can read the contract in the words of the company"
+        source: docs/architecture/agreement/contract-origin.md
+        concepts: [contract-origin]
+        note: "The concept is Open because nothing records an approval of the contract. The view for the process owner works."
+      - says: "The contract is part of the application, and gives permissions, tests and words"
+        source: docs/architecture/agreement/generated-outputs.md
+        concepts: [generated-outputs]
+      - says: "EHOS and the applications run beside each other on a server of the company; each application keeps its data"
+        source: docs/architecture/application/ownership-and-schema.md
+        concepts: [ownership-and-schema, installation-and-upgrade]
+      - says: "EHOS reads what an application declares, not its code"
+        source: docs/architecture/cross-cutting/properties.md
+        concepts: [properties]
+  story/one-process.md:
+    images: [docs/architecture/img/process.svg]
+    statements:
+      - says: "A developer writes the contract from what the process owner says"
+        source: docs/architecture/agreement/contract-origin.md
+        concepts: [contract-origin]
+        note: "The concept is Open because nothing records an approval of the contract. A person writes the contract today."
+      - says: "The application template gives sign-in, look and the steps that build a version"
+        source: docs/architecture/platform/application-template.md
+        concepts: [application-template]
+      - says: "An ephemeral environment is temporary, belongs to one application, has its own data and is filled with sample data"
+        source: docs/architecture/operation/ephemeral-environments.md
+        concepts: [ephemeral-environments]
+      - says: "A person asks for a promotion; the process owner or an administrator approves or refuses; EHOS records it; only a running candidate is accepted"
+        source: docs/architecture/operation/promotion.md
+        concepts: [promotion]
+      - says: "EHOS deploys the version that people tried"
+        source: docs/architecture/operation/promotion.md
+        concepts: [promotion]
+      - says: "If a later version does not start, EHOS puts back the last version that worked, if both use the same database"
+        source: docs/architecture/operation/deployment-lifecycle.md
+        concepts: [deployment-lifecycle]
+        note: "Only if both versions use the same database, or none."
+      - says: "People sign in through EHOS"
+        source: docs/architecture/authority/application-sign-in.md
+        concepts: [application-sign-in]
+      - says: "The application refuses what the role does not allow, records the refusal, and checks the rules"
+        source: docs/architecture/application/how-a-command-runs.md
+        concepts: [how-a-command-runs, roles-and-capabilities]
+      - says: "An AI assistant acts as the person, within what the application opens"
+        source: docs/architecture/authority/assistants.md
+        concepts: [assistants]
+      - says: "The event and the change are written together, with the person and the time"
+        source: docs/architecture/application/how-a-command-runs.md
+        concepts: [how-a-command-runs, what-is-recorded]
+      - says: "A developer can compare the contract with the record in the application"
+        source: docs/architecture/evidence/conformance.md
+        concepts: [conformance]
+        note: "The concept is Open because EHOS takes no part in the comparison. A command in the application prints it today."
+      - says: "EHOS carries an event to an application that was allowed to get it"
+        source: docs/architecture/system/event-delivery.md
+        concepts: [event-delivery, event-bus]
+      - says: "EHOS refuses a version that stops an event another application uses, unless a person who may decide for both gives a reason"
+        source: docs/architecture/system/dependencies-and-collisions.md
+        concepts: [dependencies-and-collisions, promotion]
+  story/what-a-company-gets.md:
+    statements:
+      - says: "An administrator gives roles in one console; the roles come from the contract"
+        source: docs/architecture/authority/roles-and-capabilities.md
+        concepts: [roles-and-capabilities]
+      - says: "A disabled person loses access within about 10 minutes"
+        source: docs/architecture/authority/credentials-and-keys.md
+        concepts: [credentials-and-keys, principals]
+      - says: "EHOS records changes to access, deployments and approvals; applications record events and requests"
+        source: docs/architecture/evidence/what-is-recorded.md
+        concepts: [what-is-recorded]
+      - says: "A trial and an approval come before production; a different person can be demanded"
+        source: docs/architecture/operation/promotion.md
+        concepts: [promotion]
+      - says: "The map shows applications and the events they declare"
+        source: docs/architecture/system/landscape.md
+        concepts: [landscape]
+      - says: "An assistant acts as the person; the company chooses the assistants"
+        source: docs/architecture/authority/assistants.md
+        concepts: [assistants]
+      - says: "A second application uses the same common work"
+        source: docs/why-ehos.md
+        concepts: [application-template]
+      - says: "The applications are on a server of the company; the production data can be in its database at a cloud provider, which makes the backups"
+        source: docs/architecture/operation/resources-and-schemas.md
+        concepts: [installation-and-upgrade, resources-and-schemas]
+        note: "Checked on Google Cloud SQL. Nobody has checked Amazon RDS. EHOS makes no backup of a database on its own server, and does not check the backups or the encryption of a provider. That a provider encrypts comes from the user, not from a page."
+      - says: "EmpoweredHouse has a team that builds business processes on EHOS and leads Event Storming workshops"
+        source: docs/website/README.md
+        concepts: []
+  story/what-ehos-does-today.md:
+    statements:
+      - says: "Applications in production use run on EHOS"
+        source: README.md
+        concepts: []
+      - says: "Contract"
+        source: docs/architecture/agreement/generated-outputs.md
+        concepts: [contract-declarations, generated-outputs]
+      - says: "New application"
+        source: docs/architecture/platform/application-template.md
+        concepts: [application-template]
+      - says: "Trial"
+        source: docs/architecture/operation/ephemeral-environments.md
+        concepts: [ephemeral-environments]
+      - says: "Approval"
+        source: docs/architecture/operation/promotion.md
+        concepts: [promotion]
+      - says: "Sign-in"
+        source: docs/architecture/authority/application-sign-in.md
+        concepts: [application-sign-in]
+      - says: "Access"
+        source: docs/architecture/authority/roles-and-capabilities.md
+        concepts: [roles-and-capabilities]
+      - says: "Records"
+        source: docs/architecture/evidence/what-is-recorded.md
+        concepts: [what-is-recorded]
+      - says: "Comparison"
+        source: docs/architecture/evidence/conformance.md
+        concepts: [conformance]
+        note: "The concept is Open because EHOS takes no part in the comparison. A command in the application prints it today."
+      - says: "Events"
+        source: docs/architecture/system/event-delivery.md
+        concepts: [event-delivery, event-bus]
+      - says: "Map"
+        source: docs/architecture/system/landscape.md
+        concepts: [landscape]
+      - says: "AI assistants"
+        source: docs/architecture/authority/assistants.md
+        concepts: [assistants]
+      - says: "Mail"
+        source: docs/architecture/authority/application-mail.md
+        concepts: [application-mail]
+      - says: "Data"
+        source: docs/architecture/operation/resources-and-schemas.md
+        concepts: [resources-and-schemas]
+      - says: "Logs"
+        source: docs/architecture/operation/logs-and-telemetry.md
+        concepts: [logs-and-telemetry]
+      - says: "Tools"
+        source: docs/architecture/platform/ehosctl-planes.md
+        concepts: [ehosctl-planes]
+      - says: "Installation"
+        source: docs/architecture/platform/installation-and-upgrade.md
+        concepts: [installation-and-upgrade]
+      - says: "An error in the library or the tools goes to an issue, a question to the discussions"
+        source: docs/website/README.md
+        concepts: []
+  story/license-and-support.md:
+    statements:
+      - says: "A company may use EHOS in production without payment, for any number of applications, and change its code"
+        source: docs/licensing.md
+        concepts: [editions-and-licenses]
+        note: "Building: Community works today. No Enterprise function exists yet, so the page does not name the edition. The lawyer's corrections of 23 December 2026 are in the text. The lawyer has not yet confirmed the final text."
+      - says: "The Elastic License 2.0, and its two most important limits"
+        source: docs/licensing.md
+        concepts: []
+      - says: "The tools are under the Apache License 2.0, and the code that they put into an application is free to use"
+        source: docs/licensing.md
+        concepts: []
+      - says: "The company owns its applications, and the license of EHOS does not cover them"
+        source: docs/adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md
+        concepts: []
+      - says: "What a partner may do for pay, and when the partner needs an agreement"
+        source: docs/licensing.md
+        concepts: []
+      - says: "The people who build EHOS answer when they have time, with no promised time"
+        source: SUPPORT.md
+        concepts: []
+      - says: "An error goes to an issue; EmpoweredHouse tries to correct it as soon as possible, with no promised time"
+        source: docs/website/README.md
+        concepts: []
+      - says: "EmpoweredHouse has a team that builds business processes on EHOS and leads Event Storming workshops"
+        source: docs/website/README.md
+        concepts: []
+      - says: "How to report a security problem, and the 3 and 10 working days"
+        source: SECURITY.md
+        concepts: []
+      - says: "Only the latest release gets corrections"
+        source: SECURITY.md
+        concepts: []
+  technical/the-parts.md:
+    images: [docs/architecture/img/platform.svg]
+    statements:
+      - says: "EHOS runs on Kubernetes on a server of the company, with the applications beside it"
+        source: docs/ARCHITECTURE.md
+        concepts: [installation-and-upgrade]
+      - says: "One image, several roles; the governance plane decides and the operator makes"
+        source: docs/ARCHITECTURE.md
+        concepts: [components-and-interfaces, operator-and-cluster-objects]
+      - says: "The tools and libraries, and what each does"
+        source: docs/architecture/platform/components-and-interfaces.md
+        concepts: [components-and-interfaces, ehosctl-planes, application-template]
+      - says: "The licenses of the tools and libraries"
+        source: docs/licensing.md
+        concepts: []
+      - says: "What the application manifest is, and that EHOS does not read the code"
+        source: docs/architecture/agreement/application-manifest.md
+        concepts: [application-manifest, generated-outputs]
+      - says: "What EHOS gives an application"
+        source: docs/architecture/application/given-at-start.md
+        concepts: [given-at-start, credentials-and-keys]
+      - says: "A utility service is open only to the applications that a person allows"
+        source: docs/architecture/application/workload-kinds.md
+        concepts: [workload-kinds]
+  technical/a-change-to-production.md:
+    images: [docs/architecture/img/change.svg]
+    statements:
+      - says: "The pipeline builds an image, names it by digest and registers the build, with no stored password"
+        source: docs/architecture/operation/builds.md
+        concepts: [builds, deployment-identity]
+      - says: "A person deploys the build to an ephemeral environment, which expires; previews of pull requests"
+        source: docs/architecture/operation/ephemeral-environments.md
+        concepts: [ephemeral-environments]
+      - says: "What EHOS checks for a deployment"
+        source: docs/ARCHITECTURE.md
+        concepts: [deployment-lifecycle, promotion]
+      - says: "How a promotion goes, and four eyes"
+        source: docs/architecture/operation/promotion.md
+        concepts: [promotion]
+      - says: "A promotion that stops an event in use is refused"
+        source: docs/architecture/system/dependencies-and-collisions.md
+        concepts: [dependencies-and-collisions]
+      - says: "The operator puts the last available version back"
+        source: docs/architecture/operation/deployment-lifecycle.md
+        concepts: [deployment-lifecycle]
+  technical/access.md:
+    images: [docs/architecture/img/authority.svg]
+    statements:
+      - says: "Capability, role and role binding"
+        source: docs/architecture/authority/roles-and-capabilities.md
+        concepts: [roles-and-capabilities]
+      - says: "Sign-in with OpenID Connect; a credential of 10 minutes, renewed and decided again"
+        source: docs/architecture/authority/application-sign-in.md
+        concepts: [application-sign-in, credentials-and-keys]
+      - says: "The application decides and records each call"
+        source: docs/architecture/application/how-a-command-runs.md
+        concepts: [how-a-command-runs, enforcement-points]
+      - says: "AI assistants through the MCP server"
+        source: docs/architecture/authority/assistants.md
+        concepts: [assistants]
+  technical/events.md:
+    statements:
+      - says: "An application owns its data, and another receives only its events"
+        source: docs/architecture/system.md
+        concepts: [message-kinds, ownership-and-schema]
+      - says: "The path of an event; a repeat is dropped; personal fields are refused"
+        source: docs/architecture/system/event-delivery.md
+        concepts: [event-delivery]
+      - says: "A message is kept for 7 days by default"
+        source: docs/INSTALLING.md
+        concepts: [event-bus]
+      - says: "After 10 deliveries an event is set apart for a person"
+        source: docs/architecture/system/event-bus.md
+        concepts: [event-bus]
+      - says: "Events move while the governance plane is down"
+        source: docs/architecture/system.md
+        concepts: [event-bus, when-something-breaks]
+      - says: "The landscape shows what applications declare"
+        source: docs/architecture/system/landscape.md
+        concepts: [landscape]
+      - says: "Pages of one application call another as the person, once agreed"
+        source: docs/architecture/authority/application-sign-in.md
+        concepts: [application-sign-in, message-kinds]
+  technical/data-and-records.md:
+    statements:
+      - says: "A schema and two roles for each application in each environment"
+        source: docs/architecture/application/ownership-and-schema.md
+        concepts: [ownership-and-schema]
+      - says: "A trial and production never share a database resource"
+        source: docs/architecture/operation/environments.md
+        concepts: [environments]
+      - says: "A database at a provider: who does what, TLS, and the hourly check"
+        source: docs/architecture/operation/resources-and-schemas.md
+        concepts: [resources-and-schemas]
+        note: "Checked on Google Cloud SQL. Nobody has checked Amazon RDS."
+      - says: "The three records of an application, and the record of EHOS"
+        source: docs/architecture/evidence/what-is-recorded.md
+        concepts: [what-is-recorded]
+      - says: "A developer can compare the events with the contract"
+        source: docs/architecture/evidence/conformance.md
+        concepts: [conformance]
+        note: "The concept is Open because EHOS takes no part in the comparison. A command in the application prints it today."
+      - says: "Logs are collected, kept for days and read through EHOS; each read is recorded"
+        source: docs/architecture/operation/logs-and-telemetry.md
+        concepts: [logs-and-telemetry]
+  technical/installation-and-failure.md:
+    statements:
+      - says: "One installation for one company; the three layers; one server"
+        source: docs/architecture/platform/installation-and-upgrade.md
+        concepts: [installation-and-upgrade]
+      - says: "Oracle Cloud and Google Cloud were tried; at least 2 CPUs"
+        source: docs/INSTALLING.md
+        concepts: [installation-and-upgrade]
+      - says: "A release is named by digests and checksums"
+        source: docs/architecture/platform/releases-and-compatibility.md
+        concepts: [releases-and-compatibility]
+      - says: "What continues and what waits when a part stops"
+        source: docs/architecture/evidence/when-something-breaks.md
+        concepts: [when-something-breaks]
+  start-guide.md:
+    statements:
+      - says: "What EHOS is, and the words contract, process owner, ehosctl and installation"
+        source: docs/architecture/glossary.md
+        concepts: []
+      - says: "The local EHOS: `ehosctl local` makes it from a released EHOS, with its ports kept to the computer"
+        source: docs/architecture/platform/installation-and-upgrade.md
+        concepts: [installation-and-upgrade, ehosctl-planes]
+        note: "The ports 443 and 5111, the installation local and the sign-in link at a terminal are in packages/ehosctl/docs/commands/local.md of ehos-tools, at v0.79.0."
+      - says: "The migration and the sample data get no secret"
+        source: docs/secrets-api.md
+        concepts: [secrets]
+      - says: "The steps from stage 3 on, and the option of the organization at the installation"
+        source: docs/INSTALLING.md
+        concepts: [installation-and-upgrade]
+        note: "The steps of an application come from docs/golden-path.md and docs/local-ehos.md of ehos-tools."

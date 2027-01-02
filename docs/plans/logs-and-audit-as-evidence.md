@@ -33,19 +33,19 @@ A step with no issue yet gets one from the "Stage step" template when it starts.
 | 1.3 · The collector's queue on the node's disk | ☑ | [#450](https://github.com/EmpoweredHouse/eh-os/issues/450), D-238, in [#2566](https://github.com/EmpoweredHouse/eh-os/pull/2566) |
 | 1.4 · A limit per workload in the collector | ☑ | [#458](https://github.com/EmpoweredHouse/eh-os/issues/458), [#2641](https://github.com/EmpoweredHouse/eh-os/pull/2641) |
 | 1.5 · A `/tmp` of its own for `migrate` | ☑ | [#2445](https://github.com/EmpoweredHouse/eh-os/issues/2445), in [#2637](https://github.com/EmpoweredHouse/eh-os/pull/2637) |
-| 2.1 · The ingress controller's access log and the security tenant | ◐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
-| 2.2 · The node's journal: sshd, sudo, k3s | ◐ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313) |
-| 2.3 · The API server's audit log | ☐ | [#561](https://github.com/EmpoweredHouse/eh-os/issues/561) |
-| 2.4 · A change of rights outside EHOS leaves a trace | ☐ | [#2442](https://github.com/EmpoweredHouse/eh-os/issues/2442) |
+| 2.1 · The ingress controller's access log and the security tenant | ☑ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313), D-244, in [#2642](https://github.com/EmpoweredHouse/eh-os/pull/2642) |
+| 2.2 · The server's own lines: SSH, sudo, k3s | ☑ | [#2313](https://github.com/EmpoweredHouse/eh-os/issues/2313), D-245, in [#2847](https://github.com/EmpoweredHouse/eh-os/pull/2847) |
+| 2.3 · The API server's audit log | ☑ | [#561](https://github.com/EmpoweredHouse/eh-os/issues/561), D-264, in [#2939](https://github.com/EmpoweredHouse/eh-os/pull/2939) |
+| 2.4 · A change of rights outside EHOS leaves a trace | ☑ | [#2442](https://github.com/EmpoweredHouse/eh-os/issues/2442), D-266, in [#2975](https://github.com/EmpoweredHouse/eh-os/pull/2975) |
 | 3.1 · Google Cloud accepts the collector's OTLP | ☐ | [#2444](https://github.com/EmpoweredHouse/eh-os/issues/2444) |
 | 3.2 · The audit record as chained log lines | ☐ | — |
 | 3.3 · The endpoint for evidence in the chart | ☐ | [#2444](https://github.com/EmpoweredHouse/eh-os/issues/2444) |
 | 3.4 · The console, `ehosctl` and the guide | ☐ | — |
 | 4 · The closing test, the run on Kestrow, the architecture | ☐ | [#2450](https://github.com/EmpoweredHouse/eh-os/issues/2450) |
 
-**Current:** steps 1.1 and 1.2 are done (15 December 2026): vmauth in front of the stores, D-232 accepted; EHOS's own lines and OpenBao's audit on a store of their own, D-233 accepted. Step 1.3 is done (16 December 2026): the collector keeps its unsent lines in a queue on the node's disk, bounded in bytes, and the operator counts and logs the lines it drops, D-238 accepted. Step 1.5 is done (17 December 2026): the migrations have a `/tmp` of their own and write no crash dump. Step 1.4 is done (17 December 2026): EHOS's own lines have a collector of their own on each node, which shares no process, memory limit or queue with the applications', D-246 accepted. [#2605](https://github.com/EmpoweredHouse/eh-os/issues/2605) is done (20 December 2026): each collector cuts a line the store would refuse whole, and marks it, D-252 accepted ([#2718](https://github.com/EmpoweredHouse/eh-os/pull/2718)). Steps 2.1 and 2.2 are in progress.
+**Current:** steps 1.1 and 1.2 are done (15 December 2026): vmauth in front of the stores, D-232 accepted; EHOS's own lines and OpenBao's audit on a store of their own, D-233 accepted. Step 1.3 is done (16 December 2026): the collector keeps its unsent lines in a queue on the node's disk, bounded in bytes, and the operator counts and logs the lines it drops, D-238 accepted. Step 1.5 is done (17 December 2026): the migrations have a `/tmp` of their own and write no crash dump. Step 1.4 is done (17 December 2026): EHOS's own lines have a collector of their own on each node, which shares no process, memory limit or queue with the applications', D-246 accepted. [#2605](https://github.com/EmpoweredHouse/eh-os/issues/2605) is done (20 December 2026): each collector cuts a line the store would refuse whole, and marks it, D-252 accepted ([#2718](https://github.com/EmpoweredHouse/eh-os/pull/2718)). Step 2.1 is done (22 December 2026): the ingress controller's access log and the cluster's own components are a security tenant with a store of its own, D-244 accepted. Step 2.2 is done (23 December 2026): a new server writes its SSH, sudo and k3s lines to a file, and EHOS's own collector keeps them in the security tenant without sudo's arguments, D-245 accepted. Step 2.3 is done (25 December 2026): a new server's API server writes who changed the cluster to a file, and EHOS's own collector keeps a fixed set of its fields in the security tenant, D-264 accepted. A server that runs gets it by the steps in `docs/INSTALLING.md`, until [ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810) has `ehosctl upgrade` do them. Step 2.4 is done (29 December 2026): the database keeps a trace of each change of rights, and writes a row in the audit record for a change that came with no decision of EHOS, D-266 accepted. Phase 2 is done.
 
-**Next:** steps 2.1 and 2.2, in progress. Steps 2.3 and 2.4 can start beside them.
+**Next:** phase 3, whose first step is 3.1. Beside it, [ehos-tools#1810](https://github.com/EmpoweredHouse/ehos-tools/issues/1810) writes the files of D-245 and D-264 on a server that runs, and [#2938](https://github.com/EmpoweredHouse/eh-os/issues/2938) decides what a flood of long requests may push out of the audit log's files.
 
 Phases 1 and 2 can run beside each other. Inside each, the steps are independent, except where
 two touch the same file: 1.1 and 1.2 both change the store's template, and 1.3 and 1.4 the
@@ -87,6 +87,9 @@ The closing test, [#2450](https://github.com/EmpoweredHouse/eh-os/issues/2450), 
   row is found by the check of step 2.4.
 - **A flood evicts nothing.** EHOS's own logs and OpenBao's audit stay in the store while one
   workload writes as much as it can.
+- **Who reached the server.** An SSH login and a sudo command on the server itself name the person's
+  user and the time in the copy, and the command's arguments are not there. This is the first run of
+  D-245's path on a real server.
 - **An outage loses nothing silently.** With the store or the receiver down for 10 minutes, no line
   is lost, or each lost line is counted where a person sees it.
 - **A leaked credential cannot delete.** The collector's and the governance plane's credentials
@@ -103,7 +106,7 @@ No row of `docs/TESTING.md`, "What closes each stage", fits: the plan runs besid
 | 3 | The receiver for the run on a real installation | Google Cloud Logging, from the Kestrow installation on GCP | Grafana Cloud: it takes OTLP with a static key, but Kestrow already runs on GCP (the user, 15 December 2026) |
 | 4 | Where the receiver lives during the run | A temporary GCP project of its own, a service account that may only write logs, the shortest retention and no retention lock. The project is deleted after the run | The server's own project: the run would show what the guide tells a company not to do. A locked retention: it cannot be undone and would keep the project and its cost (the user, 15 December 2026) |
 | 5 | The receiver in CI's Cluster test | A collector in a container outside the k3d cluster, over https with a CA the test makes | A value that lets the chart accept a receiver in the cluster: a switch that exists only for a test weakens D-225's refusal |
-| 6 | The node's journal | Step 2.2 first checks whether the collector's contrib image can run `journalctl`. If it cannot, the collector gets an image of its own, built and pinned as the others are | A second agent on the node: one more component to configure, pin and confine |
+| 6 | The server's own lines | The server's rsyslog writes them to a file that EHOS's collector reads (D-245), since the collector's contrib image has no `journalctl` | An image of the collector with `journalctl`, built and scanned by EHOS; Ubuntu's own `auth.log`, which needs a mount of all of `/var/log`; a second agent on the node (the user, 17 and 23 December 2026) |
 
 ## Red team
 
@@ -212,17 +215,20 @@ role binding written in the database with no audit row. Stop after: yes.
   - Tests first: the chart test for the store, vmauth's routes and the collector's route; unit
     tests for the reading; a Cluster test that a request to an application shows its client
     address in the security tenant, and that its query string does not.
-- **2.2 · The node's journal: sshd, sudo and k3s (#2313).** The `journald` receiver for these
-  units. The collector's contrib image is the collector's binary alone, with no `journalctl`
-  (checked on 16 December 2026, decision 6), so the collector needs an image of its own, which a
-  record decides. The arguments of a sudo command are dropped before a line leaves (D-225).
-  - Tests first: the chart test for the receiver and its redaction; k3d's node has no journal, so
-    no Cluster test shows the lines.
+- **2.2 · The server's own lines: SSH, sudo and k3s (#2313).** The server's rsyslog writes them to
+  `/var/log/ehos/node.log`, and EHOS's own collector reads the file into the security tenant
+  (D-245). Cloud-init writes the three files of a new server, and `docs/INSTALLING.md` has the steps
+  for one that runs. The arguments of a sudo command are dropped before a line leaves (D-225).
+  - Tests first: `tofu_test.exs` for the files and the guide; `server_logs_test.exs`, a container of
+    Ubuntu with systemd, from a real SSH login to the pinned collector; the chart test for the
+    receiver, its mount and its route; a Cluster test that follows a line from the node's file to
+    the security tenant.
 - **2.3 · The API server's audit log (#561).** An audit policy in
   `deploy/tofu/cloud-init/k3s.yaml.tftpl` and `deploy/k3d/ehos.yaml` that records at least the
   writes to EHOS's kinds, Secrets, RoleBindings and namespaces, and each request's user. The
   collector reads the log from the node. An existing installation gets it with its next `ehosctl`
-  upgrade, which ehos-tools' issue for this step says.
+  upgrade, which ehos-tools' issue for this step says. The same upgrade writes the three files of
+  D-245, checks that rsyslog runs, and makes the directory.
   - Tests first: a Cluster test that a `kubectl` write names the user of its certificate.
 - **2.4 · A change of rights outside EHOS leaves a trace (#2442).** A record first chooses between
   triggers that fill a `state_changes` table and writes through functions only. A scheduled check
@@ -251,7 +257,8 @@ Stop after: yes.
   commits, the server writes one line through a handler of its own, with no level filter. One
   process per server instance numbers and chains the lines outside the transaction. It carries the
   row's canonical JSON as one string, writes a heartbeat every minute, and counts the lines its full
-  queue dropped (D-225).
+  queue dropped (D-225). The database itself writes some rows, `rights.change_outside` (D-266), with
+  no call to the server's code, so the server must find them and send them too.
   - Tests first: `test/ehos/audit_test.exs` (modified): a committed row writes one line with the
     next number and the hash of the line before; a rolled-back row writes none; a decision does not
     wait when the queue is full; the heartbeat carries the head of the chain.
@@ -283,7 +290,8 @@ Done when: the Cluster test of #2450 passes in CI, and the run on Kestrow shows 
 - The run on Kestrow: a temporary GCP project, a log bucket with the shortest retention and no
   lock, a service account that may only write. Then: a request whose address is found, an action
   through EHOS and one through `kubectl` named, an audit line held back and a heartbeat stopped,
-  each found in the copy. Then the record is written and the project deleted.
+  each found in the copy, and an SSH login and a sudo command on the server. Then the record is
+  written and the project deleted.
 - `docs/architecture/operation/logs-and-telemetry.md` and
   `docs/architecture/evidence/what-is-recorded.md`: their "falls short" sections, badges and
   diagrams, with the `ehos-dev:architecture` skill.

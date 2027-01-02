@@ -48,8 +48,8 @@ and a manifest someone paired
   which leads to the deploy page for a build: its preview there, then its deployment. A person chooses there which build runs in an ephemeral environment: the tab
   shows where each build runs, and the deploy page can make the environment first
   ([D-156](../../adr/0156-a-person-chooses-which-build-runs-in-an-ephemeral-environment-and-the-template-previews-a-pull-request-only-when-its-repository-turns-previews-on.md)).
-- **Shown wherever a version is listed.** A candidate, a promotion's review, "In force" and
-  "Before" show a build-made deployment's build: what GitHub's token named, linked, and what the
+- **Shown wherever a version is listed.** A candidate, a promotion's review, "Current
+  deployment" and "Before" show a build-made deployment's build: what GitHub's token named, linked, and what the
   run stated, as text. A promotion's review lists, under GitHub's comparison and to whoever sees
   production's side, the commits the candidate's run stated between production's commit and its
   own ([promotion](promotion.md)).

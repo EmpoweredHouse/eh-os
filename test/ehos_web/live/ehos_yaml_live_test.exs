@@ -4,6 +4,7 @@ defmodule EhosWeb.EhosYamlLiveTest do
   import Phoenix.LiveViewTest
   import Ehos.AccountsFixtures
   import Ehos.AuthorityFixtures
+  import Ehos.RateLimits, only: [stub_hits: 1]
 
   alias Ehos.Applications.Manifest
   alias Ehos.Audit.Event
@@ -192,6 +193,29 @@ defmodule EhosWeb.EhosYamlLiveTest do
            |> text("#check-people") =~ "after a people manager agrees"
   end
 
+  @tag evidence: "D-259"
+  test "a v9 file shows whose people it lists, and whether it asks to check them",
+       %{conn: conn} do
+    file = """
+    schema: ehos.yaml/v9
+    health:
+      port: 4001
+      ready: /r
+      live: /l
+    """
+
+    assert conn |> open() |> paste(file) |> text("#check-people") =~
+             "does not read the people directory"
+
+    own = conn |> open() |> paste(file <> "needs:\n  people:\n    list: application\n")
+    assert text(own, "#check-people") =~ "only the people with a role in this application."
+    refute text(own, "#check-people") =~ "check which capabilities"
+
+    both = "needs:\n  people:\n    list: company\n    capabilities: check\n"
+    shown = conn |> open() |> paste(file <> both) |> text("#check-people")
+    assert shown =~ "everyone in the company, and to check which capabilities"
+  end
+
   # D-98: a seed, run in an ephemeral environment only.
   @tag evidence: "D-98"
   test "a v4 file shows its seed, and that it runs in an ephemeral environment only", %{
@@ -365,6 +389,28 @@ defmodule EhosWeb.EhosYamlLiveTest do
     assert has_element?(view, "#check-valid")
     refute has_element?(view, "#check_document-errors")
     assert has_element?(view, "#check_document", "name: half typed")
+  end
+
+  # #1388: counted with the person's checks through the API.
+  test "a person over the limit is told when to try again, and nothing is checked", %{conn: conn} do
+    person = person_fixture()
+    {:ok, view, _html} = conn |> log_in_person(person) |> live(~p"/ehos-yaml")
+    stub_hits(%{"document_checks:#{person.id}" => {:deny, 29_000}})
+
+    said = "EHOS did not check the file. You made too many checks."
+
+    paste(view, @example)
+    assert text(view, "#check-empty") =~ said <> " Try again in 30 seconds."
+    refute has_element?(view, "#check-valid")
+
+    view
+    |> file_input("#check-upload", :document, [
+      %{name: "ehos.yaml", content: @example, type: "application/yaml"}
+    ])
+    |> render_upload("ehos.yaml")
+
+    view |> form("#check-upload") |> render_submit()
+    assert text(view, "#check-empty") =~ said <> " Choose the file again in 30 seconds."
   end
 
   test "checking the upload with no file chosen says so", %{conn: conn} do

@@ -1,7 +1,8 @@
 defmodule EhosWeb.LogsPage do
   @moduledoc """
-  Reads, filters and follows logs for the console's two pages of logs: an application's in an
-  environment (`EhosWeb.LogsLive`) and EHOS's own (`EhosWeb.PlatformLogsLive`). Both read through
+  Reads, filters and follows logs for the console's pages of logs: an application's in an
+  environment (`EhosWeb.LogsLive`), EHOS's own (`EhosWeb.PlatformLogsLive`) and the security lines
+  (`EhosWeb.SecurityLogsLive`, D-244). Each reads through
   `Ehos.Telemetry`, as the API does, so a reading is checked and recorded alike (D-93).
 
   The filters are the page's address: `since`, `grep` and, for an application, `deployment`, so a
@@ -186,7 +187,8 @@ defmodule EhosWeb.LogsPage do
       id: "line-#{System.unique_integer([:positive, :monotonic])}",
       time: time,
       message: message,
-      pod: fields["k8s.pod.name"],
+      # A server's own line comes from no pod, and names its node (D-245).
+      pod: fields["k8s.pod.name"] || fields["k8s.node.name"],
       level: fields["severity_text"] || fields["log.level"],
       fields: Map.drop(fields, ~w(k8s.pod.name severity_text log.level))
     }
@@ -232,6 +234,35 @@ defmodule EhosWeb.LogsPage do
     do: Enum.map_join(reasons, " ", &(first_up(&1) <> "."))
 
   @doc """
+  The two sources of the installation's tab Logs (D-244): EHOS's own lines and the security lines,
+  each a link to its page, the one shown marked as the current page. A page shows it above the
+  card, outside the card's sentence, which is a paragraph.
+  """
+  attr :active, :atom, required: true, values: [:platform, :security]
+
+  @spec logs_source(map()) :: Phoenix.LiveView.Rendered.t()
+  def logs_source(assigns) do
+    ~H"""
+    <nav id="logs-source" aria-label="Source of the logs" class="mt-4 flex gap-4 text-sm">
+      <.link
+        navigate={~p"/installation/logs"}
+        class={["link", @active == :platform && "font-semibold"]}
+        aria-current={@active == :platform && "page"}
+      >
+        EHOS
+      </.link>
+      <.link
+        navigate={~p"/installation/logs/security"}
+        class={["link", @active == :security && "font-semibold"]}
+        aria-current={@active == :security && "page"}
+      >
+        Security
+      </.link>
+    </nav>
+    """
+  end
+
+  @doc """
   The card of logs: "Follow logs" or "Stop following" in its head, the filters under it, then the
   lines, newest first, and "Show older lines" in its foot. The page gives the card's sentence.
   """
@@ -241,6 +272,7 @@ defmodule EhosWeb.LogsPage do
   attr :next, :string, default: nil
   attr :following, :boolean, required: true
   attr :refusal, :any, default: nil
+  attr :origin, :string, default: "Pod", doc: "the heading of the column with a line's origin"
 
   attr :deployments, :list,
     default: nil,
@@ -314,7 +346,7 @@ defmodule EhosWeb.LogsPage do
         <:col :let={{_id, line}} label="When">
           <time class="eh-record whitespace-nowrap" title={line.time}>{line.time}</time>
         </:col>
-        <:col :let={{_id, line}} label="Pod">
+        <:col :let={{_id, line}} label={@origin}>
           <span class="font-mono text-xs">{line.pod}</span>
         </:col>
         <:col :let={{_id, line}} label="Line">

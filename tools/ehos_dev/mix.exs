@@ -32,7 +32,7 @@ defmodule EhosDev.MixProject do
   defp elixirc_paths(_), do: ["lib"]
 
   # The tools' code reference, as eh-os's mix.exs builds its own: `mix docs --warnings-as-errors`
-  # fails a doc that names a module or a function that is gone. The test build compiles
+  # fails a doc that names a `Module.fun/1` its module does not have. The test build compiles
   # test/support too, whose mocks are the tests' own and stay plain code in the docs.
   defp docs do
     [
@@ -84,15 +84,30 @@ defmodule EhosDev.MixProject do
         Ehos.Dev.ReferenceUsage.Console,
         Ehos.Dev.ReferenceUsage.Scenario,
         Ehos.Dev.ReferenceUsage.Terminal,
-        Ehos.Dev.ReferenceUsage.Traffic
+        Ehos.Dev.ReferenceUsage.Traffic,
+        # The collector in Docker, which only the tests tagged `:server_logs` run, on their own.
+        Ehos.Dev.ServerCollector
       ]
     ]
   end
 
   # D-92: the installation code, shared with `ehosctl`, from ehos-tools as `ehos_design` is, pinned
-  # by the commit of its tag, `ehos_platform-v0.28.0`, whose `Install.delete_external_secret/3`
+  # by the commit of its tag, `ehos_platform-v0.32.0`, whose `K3d.start/2` stops the cluster's own load
+  # balancer or registry when it holds the address k3d fixed for the node, and refuses, naming it,
+  # when another container holds it (#3040), whose `Install.server/1` installs `local` for
+  # `ehosctl local` (D-268, #3003), which eh-os does not call, whose runner gives a program it starts
+  # `GHCR_TOKEN`, `SMTP_PASSWORD` and `GITHUB_APP_CLIENT_SECRET` only when the caller passes them
+  # (ehos-tools#1829, ehos-tools#1834; the server check passes `GHCR_TOKEN` to ehosctl), whose
+  # cert-manager limit is 304Mi, 130% of its peak with 1000 certificates issued again at once
+  # (#2951, ehos-tools#1808), which asks for public_sufx 0.10 (#2973), whose `Install.what_runs/1`
+  # reads what runs without the revisions after it, as the server check's upgrade does
+  # (ehos-tools#1795), whose install gives
+  # cert-manager, trust-manager
+  # and CloudNativePG a memory limit and warns on nodes below `Install.minimum_server/0` (#952),
+  # whose `Install.delete_external_secret/3`
   # deletes a database's Secret only at the version read, which the Secret delete test shows
-  # (#2658), whose Traefik bounds the connections of one
+  # (#2658), whose Traefik writes its access log as JSON with no header or query string (D-244,
+  # ehos-tools#1680), whose Traefik bounds the connections of one
   # client address and of all together (D-229, #2470), whose `up` keeps the named SSH entries of
   # `ssh_from.json`, replaces those without a name with `:ssh_from` when given, and refuses a new
   # public address without `move_address: true` (ehos-tools#1413, ehos-tools#1378): eh-os calls
@@ -129,10 +144,10 @@ defmodule EhosDev.MixProject do
            |> Path.join("packages/ehos_platform")}
 
       _pinned ->
-        {:ehos_platform, "~> 0.28.0",
+        {:ehos_platform, "~> 0.32.0",
          github: "EmpoweredHouse/ehos-tools",
          sparse: "packages/ehos_platform",
-         ref: "23780d579f05883a55817724afce47fa9d016a99"}
+         ref: "836d24d1124172a254c7b53c72d2f95e978cdcb5"}
     end
   end
 
@@ -142,16 +157,13 @@ defmodule EhosDev.MixProject do
   defp deps do
     [
       ehos_platform(),
-      # EEF-CVE-2026-117678 (#1735): eh-os's mix.lock, which this project shares, holds idna 8,
-      # and ehos_platform's public_sufx still asks for 7; as eh-os's own mix.exs, until it allows 8.
-      {:idna, "~> 8.0", override: true},
       # D-107, amended by D-153: the generator of the architecture's diagrams, shared from
       # ehos-tools (T-21), which reads the host's ehos_design and the vocabulary Ehos.Dev.Diagrams
-      # gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.2.0`.
-      {:ehos_diagrams, "~> 0.2.0",
+      # gives it. Not on Hex: pinned to the commit tagged `ehos_diagrams-v0.3.0`.
+      {:ehos_diagrams, "~> 0.3.0",
        github: "EmpoweredHouse/ehos-tools",
        sparse: "packages/ehos_diagrams",
-       ref: "2198050364cee447b66b010ac31dfd6df9c9262e",
+       ref: "6cd81042a4bbfa14088eda4973df701f9fe8621a",
        runtime: false},
       # D-72: what ehos_diagrams skins a diagram with. eh-os's mix.exs pins it for the console at
       # the same ref (tools/ehos_dev/test/ehos/dev/pins_test.exs), and Renovate moves the two
@@ -169,7 +181,7 @@ defmodule EhosDev.MixProject do
       # #952: the data session's queries `mix ehos.reference_usage` sends through the gateway, as
       # eh-os itself takes it.
       {:postgrex, "~> 0.22"},
-      # Reads deploy/k3d/ehos.yaml in `mix ehos.cluster`, and maturity.yml.
+      # Reads the chart's values in `mix ehos.cluster`, and maturity.yml.
       {:yaml_elixir, "~> 2.13"},
       {:hammox, "~> 1.0", only: :test},
       {:credo, "~> 1.7", only: :test, runtime: false},

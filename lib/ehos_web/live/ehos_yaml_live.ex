@@ -16,8 +16,8 @@ defmodule EhosWeb.EhosYamlLive do
 
   alias Ehos.Applications
   alias Ehos.Applications.EhosYaml
-  alias Ehos.Applications.EhosYaml.{Compute, Mail, Service}
-  alias EhosWeb.Forms
+  alias Ehos.Applications.EhosYaml.{Compute, Mail, People, Service}
+  alias EhosWeb.{DocumentChecks, Duration, Forms}
 
   @impl true
   def render(assigns) do
@@ -259,7 +259,7 @@ defmodule EhosWeb.EhosYamlLive do
         {:noreply,
          socket
          |> assign(:form, check_form(pasted))
-         |> show_result(Applications.check_document(pasted))}
+         |> show_result(check(socket, pasted, "Try again"))}
   end
 
   # What is typed is kept, so that nothing a re-render of the form sends back is older; what was
@@ -295,7 +295,21 @@ defmodule EhosWeb.EhosYamlLive do
             {:ok, File.read!(path)}
           end)
 
-        {:noreply, show_result(socket, Applications.check_document(document))}
+        # The upload was consumed, so the page has no file to check again.
+        {:noreply, show_result(socket, check(socket, document, "Choose the file again"))}
+    end
+  end
+
+  # Counted with the person's checks through the API; past the limit, the document is not validated,
+  # and `again` says what the person does after the wait.
+  defp check(socket, document, again) do
+    case DocumentChecks.hit(socket.assigns.current_scope.person.id) do
+      :ok ->
+        Applications.check_document(document)
+
+      {:error, retry_after_ms} ->
+        wait = Duration.seconds(div(retry_after_ms, 1000) + 1)
+        {:empty, "EHOS did not check the file. You made too many checks. #{again} in #{wait}."}
     end
   end
 
@@ -356,6 +370,19 @@ defmodule EhosWeb.EhosYamlLive do
     do:
       "The workload reads the people directory as itself, after a people manager agrees. " <>
         "EHOS gives it a key to identify itself."
+
+  # D-259: both parts, each with what it asks.
+  defp people(%People{list: list, capabilities: capabilities}),
+    do:
+      "The workload asks to list #{listed(list)}#{checked(capabilities)}. " <>
+        "A people manager agrees to each part, or to less. EHOS gives the workload a key to " <>
+        "identify itself."
+
+  defp listed(:company), do: "everyone in the company"
+  defp listed(:application), do: "only the people with a role in this application"
+
+  defp checked(nil), do: ""
+  defp checked(:check), do: ", and to check which capabilities of the application they hold"
 
   # D-140: asking sends nothing until someone who holds ehos.mail.manage agrees, so the page says
   # what the workload asks.

@@ -74,6 +74,8 @@ jobs:
     name: Changes
     if: github.event_name == 'pull_request' || github.event_name == 'push'
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 5
     permissions:
       # On a pull request the filter lists its files through the API, without a checkout.
       pull-requests: read
@@ -137,7 +139,7 @@ jobs:
               - '!lychee.toml'
               - '!.markdownlint-cli2.jsonc'
             read_by_tests:
-              - 'docs/{ehos-yaml.md,manifest.md,ehosctl.md,console-map.md,mcp-inspector.md,licensing.md,architecture/cross-cutting/threat-model.md}'
+              - 'docs/{ehos-yaml.md,audit-api.md,INSTALLING.md,manifest.md,ehosctl.md,console-map.md,mcp-inspector.md,licensing.md,refusals.md,architecture/cross-cutting/threat-model.md}'
             architecture:
               - 'docs/**'
             # D-176: what Cluster installs or runs, which a pull request waits for Cluster to
@@ -151,6 +153,8 @@ jobs:
     # D-200: not in a run for Cluster alone.
     if: ${{ !cancelled() && github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full) && (needs.changes.result != 'success' || needs.changes.outputs.code == 'true' || needs.changes.outputs.architecture == 'true') }}
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took 42 minutes, most of it `mix check`.
+    timeout-minutes: 90
     permissions:
       contents: read
     env:
@@ -264,6 +268,15 @@ jobs:
       # Everything a developer runs with `mix precommit`, without changing anything.
       - run: mix check
 
+      # D-245: a container of the servers' Ubuntu with systemd, from a real SSH login to what the
+      # chart's collector passes on; and D-264: the servers' k3s, from real requests to the same. It
+      # downloads Ubuntu's packages, so `mix check` leaves it out, and
+      # it runs where Cluster does: a change of deploy/ or of the developer tools.
+      - name: Test the server's own logs
+        if: needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
+        working-directory: tools/ehos_dev
+        run: mix test --only server_logs
+
       # #867: the ehosctl release the Cluster job runs, cached where every pull request reads it. A
       # pull request's run saves a cache its own reruns alone read, and Cluster does not run on a
       # push to main, so this job saves it there, once per pin, after `mix check` has compiled
@@ -365,6 +378,8 @@ jobs:
     name: Docs
     if: github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full)
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under 5 minutes, most of it the check of links.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -393,6 +408,8 @@ jobs:
     name: Workflows
     if: github.event_name != 'schedule' && !(inputs.cluster_only || inputs.full)
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -420,6 +437,9 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # #3023: its longest passing run took 10 minutes: a build with almost no cache, 5 minutes of it a
+    # fetch of the dependencies that stalled.
+    timeout-minutes: 30
     # Building, starting and scanning publish nothing, so this job holds no `packages: write`: the
     # Publish job below does, and only on main (#188).
     permissions:
@@ -481,7 +501,9 @@ jobs:
           mkdir -p "$signing_keys"
           openssl genpkey -algorithm ed25519 -out "$signing_keys/current.pem"
           chmod 0644 "$signing_keys/current.pem"
-          keys=(-v "$signing_keys:/etc/ehos/signing-keys:ro" -e SIGNING_KEYS_DIR=/etc/ehos/signing-keys)
+          signing=(-v "$signing_keys:/etc/ehos/signing-keys:ro" -e SIGNING_KEYS_DIR=/etc/ehos/signing-keys)
+          # D-257: the key that encrypts the secrets of second factors, as the chart's Secret gives it.
+          keys=("${signing[@]}" -e "SECOND_FACTOR_KEY=$(openssl rand -base64 32 | tr -d '\n')")
 
           # Without the opt-out, a database that offers no TLS is refused, not reached in the clear.
           docker run -d --name plaintext "${run[@]}" "${db[@]}" "${keys[@]}" -e DATABASE_TLS= -e EHOS_ROLE=governance ehos:ci
@@ -489,10 +511,12 @@ jobs:
           grep -q "ssl not available" plaintext.log
           docker rm -f plaintext
 
-          # The migrations need no signing key; the server refuses to start without one, and says why.
+          # The migrations need no key; the server refuses to start without either, and says why.
           docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci /app/bin/migrate
           if docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=governance ehos:ci >nokey.log 2>&1; then exit 1; fi
           grep -q "SIGNING_KEYS_DIR is not set" nokey.log
+          if docker run --rm "${run[@]}" "${db[@]}" "${signing[@]}" -e EHOS_ROLE=governance ehos:ci >nosecondfactorkey.log 2>&1; then exit 1; fi
+          grep -q "SECOND_FACTOR_KEY is not set" nosecondfactorkey.log
 
           # Migrations belong to the governance role; in any other they refuse and say why.
           if docker run --rm "${run[@]}" "${db[@]}" -e EHOS_ROLE=operator ehos:ci /app/bin/migrate >migrate.log 2>&1; then exit 1; fi
@@ -636,10 +660,13 @@ jobs:
 
       - name: Show the logs of every container started
         if: always()
+        timeout-minutes: 2
         run: |
-          docker logs plaintext || true
-          docker logs governance || true
-          docker logs operator || true
+          # Each with a bound of its own, so one that hangs does not hide the others (#3004).
+          for container in plaintext governance operator; do
+            echo "+ docker logs $container"
+            timeout --kill-after=1s 10s docker logs "$container" || echo "exit $?: docker logs $container"
+          done
 
       - name: Scan for vulnerabilities
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -671,6 +698,8 @@ jobs:
           - arch: arm64
             runner: ubuntu-24.04-arm
     runs-on: ${{ matrix.runner }}
+    # #3023: Image's bound, since it builds the same image, from nothing when the cache is gone.
+    timeout-minutes: 30
     permissions:
       contents: read
       packages: write
@@ -760,6 +789,8 @@ jobs:
     needs: publish
     if: ${{ !cancelled() && needs.publish.result == 'success' }}
     runs-on: ubuntu-24.04
+    # #3023: its longest passing run took under a minute.
+    timeout-minutes: 10
     # It checks nothing out; it writes the index and its tags to GHCR.
     permissions:
       packages: write # pushes the index and moves its tags
@@ -993,7 +1024,6 @@ jobs:
     permissions:
       contents: read
       packages: read
-      actions: write
     uses: ./.github/workflows/cluster.yml # zizmor: ignore[self-repository]
     with:
       ref: ${{ needs.cluster-plan.outputs.ref }}
@@ -1009,7 +1039,7 @@ jobs:
     if: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft }}
     permissions:
       contents: read
-    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@a03ff49c22b595b02c38245ec96382e1418a99c6 # ehos_release-v0.6.0
+    uses: EmpoweredHouse/ehos-tools/.github/workflows/ehos-pins.yml@ea1a19ab363cc8f2a24954aecf1f50bf055ad9db # ehos_release-v0.6.1
 
   # D-176: `main` requires the commit status `Cluster gate`, which these two jobs post on a pull
   # request's head. A status, not a job: GitHub counts a skipped required job as passed, and a job
@@ -1027,8 +1057,11 @@ jobs:
     timeout-minutes: 2
     permissions:
       statuses: write
+    outputs:
+      state: ${{ steps.gate.outputs.state }}
     steps:
-      - name: Post whether this pull request waits for Cluster
+      - id: gate
+        name: Post whether this pull request waits for Cluster
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
@@ -1056,6 +1089,7 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/statuses/$HEAD_SHA" --silent \
             -f state="$state" -f context='Cluster gate' -f description="$description" \
             -f target_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
+          echo "state=$state" >>"$GITHUB_OUTPUT"
 
   # D-176: settles the gate that the job above left waiting, with Cluster's result on the same head.
   # A run cancelled by a newer push leaves its head's gate waiting: that head is no longer the pull
@@ -1066,7 +1100,9 @@ jobs:
     if: >-
       ${{ !cancelled()
       && github.event_name == 'pull_request' && github.base_ref == 'main'
-      && (needs.cluster.result != 'skipped' || needs.cluster-plan.result == 'failure')
+      && (needs.cluster.result != 'skipped'
+        || (needs.cluster-plan.result != 'success' && needs.cluster-gate-opens.outputs.state != 'success'
+          && !github.event.pull_request.draft))
       && (needs.changes.result != 'success' || needs.changes.outputs.cluster == 'true'
         || contains(github.event.pull_request.labels.*.name, 'cluster-full')) }}
     runs-on: ubuntu-24.04
@@ -1078,8 +1114,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          # D-183: a plan that failed skips Cluster, and the gate it left waiting fails with it.
-          CLUSTER: ${{ needs.cluster-plan.result == 'failure' && 'plan failure' || needs.cluster.result }}
+          # D-183: a plan that failed skips Cluster, and the gate it left waiting fails with it. So
+          # does a plan that its time limit ended, whose result is `cancelled` (#3035). A gate that
+          # opened as passed, and a draft's, wait for no plan and stay as they are.
+          CLUSTER: ${{ needs.cluster-plan.result != 'success' && format('plan {0}', needs.cluster-plan.result) || needs.cluster.result }}
         run: |
           if [[ "$CLUSTER" == success ]]; then
             state=success description="Cluster passed on this commit"

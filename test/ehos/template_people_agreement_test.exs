@@ -22,7 +22,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
   alias Ehos.EnvironmentLifecycle
   alias Ehos.Environments
   alias Ehos.Environments.Templates
-  alias Ehos.People.{Agreement, Agreements}
+  alias Ehos.People.{Agreement, Agreements, Parts}
   alias Ehos.RoleBindings
   alias Ehos.TemplateEntries
   alias Ehos.Workloads
@@ -72,6 +72,16 @@ defmodule Ehos.TemplatePeopleAgreementTest do
   end
 
   # An ehos.manifest/v3 of ledger, asking to read the people when `people?`.
+  # What needs.people asks: true for `read`, false for nothing, or the parts of ehos.yaml/v9.
+  defp manifest(%{} = parts) do
+    true
+    |> manifest()
+    |> Jason.decode!()
+    |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+    |> put_in(["needs", "people"], parts)
+    |> Jason.encode!()
+  end
+
   defp manifest(people?) do
     @v2
     |> File.read!()
@@ -98,13 +108,13 @@ defmodule Ehos.TemplatePeopleAgreementTest do
     environment
   end
 
-  defp deploy(scope, environment, people?, image \\ @image) do
+  defp deploy(scope, environment, people, image \\ @image) do
     {:ok, deployment} =
       Deployments.deploy(
         scope,
         environment,
         image,
-        manifest(people?),
+        manifest(people),
         credential(scope, "EmpoweredHouse/ledger")
       )
 
@@ -187,7 +197,9 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       "environment" => environment.name,
       "template" => c.template.name,
       "template_id" => c.template.id,
-      "set_by" => c.setter.id
+      "set_by" => c.setter.id,
+      "list" => "company",
+      "capabilities" => nil
     }
 
   describe "a version that asks to read the people, put in force by a person" do
@@ -202,9 +214,9 @@ defmodule Ehos.TemplatePeopleAgreementTest do
                {:allowed, nil, c.admin.person.id, workload.id, details(c, environment)}
              ]
 
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
       activate(deployment)
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
 
     test "gets nothing before a version asks, and nothing again later", c do
@@ -250,6 +262,28 @@ defmodule Ehos.TemplatePeopleAgreementTest do
     end
   end
 
+  # D-259: an environment gets both parts of the template's agreement, also when they are wider
+  # than what its deployment asks, which bounds what holds.
+  @tag evidence: "D-259"
+  test "a version that asks in parts gets the parts of the template, held to what it asks", c do
+    parts = %{"list" => "company", "capabilities" => "check"}
+    {:ok, _} = TemplateEntries.agree_people(c.admin, "ledger", c.template.name, parts)
+
+    environment = ephemeral(c)
+    activate(deploy(c.admin, environment, %{"list" => "application"}))
+
+    assert [%Agreement{list: :company, checks_capabilities: true, agreed_by_id: by}] =
+             Repo.all(from g in Agreement, where: g.environment_id == ^environment.id)
+
+    assert by == c.admin.person.id
+
+    assert [{:allowed, nil, _actor, _workload, %{"list" => "company", "capabilities" => "check"}}] =
+             given(environment)
+
+    assert %Parts{list: :application, checks_capabilities: false} =
+             Agreements.holding(c.application_id, environment.id)
+  end
+
   describe "a pipeline" do
     test "putting the version in force gives nothing; a person's deployment then does", c do
       environment = ephemeral(c)
@@ -266,13 +300,13 @@ defmodule Ehos.TemplatePeopleAgreementTest do
          c do
       environment = ephemeral(c)
       activate(deploy(c.admin, environment, true))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
 
       activate(deploy(pipeline(c), environment, true, @later))
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
 
       activate(deploy(c.admin, environment, true))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
 
     test "deployment on its way stops the reads through the template's agreement already", c do
@@ -281,7 +315,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
 
       # Its pods start as the same workload while the person's deployment is still the active one.
       _rolling = deploy(pipeline(c), environment, true, @later)
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
     end
 
     test "deployment that failed after the active one stops the reads until a person's is active",
@@ -292,10 +326,10 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       # The operator puts the active one back, and takes the failed one's pods down after.
       failed = deploy(pipeline(c), environment, true, @later)
       Repo.update_all(from(d in Deployment, where: d.id == ^failed.id), set: [state: :failed])
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
 
       activate(deploy(c.admin, environment, true))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
 
     test "deployment active leaves a people manager's own agreement reading", c do
@@ -304,7 +338,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       {:ok, _} = Agreements.agree(c.admin, c.application_id, environment.id)
 
       activate(deploy(pipeline(c), environment, true, @later))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
     end
   end
 
@@ -318,7 +352,38 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       assert agreements(environment) == [{c.admin.person.id, nil, nil}]
 
       activate(deploy(pipeline(c), environment, true, @later))
-      assert Agreements.reading?(c.application_id, environment.id)
+      assert Agreements.holding(c.application_id, environment.id)
+    end
+
+    # As an ehosctl older than the parts asks it.
+    @tag evidence: "D-259"
+    test "with no part named keeps the parts the template gave", c do
+      narrower = %{"list" => "application"}
+      {:ok, _} = TemplateEntries.agree_people(c.admin, "ledger", c.template.name, narrower)
+      environment = ephemeral(c)
+      activate(deploy(c.admin, environment, true))
+
+      {:ok, agreement} = Agreements.agree(c.admin, c.application_id, environment.id)
+
+      assert {agreement.from_template_id, agreement.list, agreement.checks_capabilities} ==
+               {nil, :application, false}
+
+      assert %Parts{list: :application, checks_capabilities: false} =
+               Agreements.holding(c.application_id, environment.id)
+    end
+
+    @tag evidence: "D-259"
+    test "with no part named is refused where the template gave more than is asked", c do
+      environment = ephemeral(c)
+      activate(deploy(c.admin, environment, %{"list" => "application"}))
+      assert [{_by, template_id, _at}] = agreements(environment)
+
+      assert Agreements.agree(c.admin, c.application_id, environment.id) ==
+               {:error, :wider_than_asked}
+
+      # Still the template's, so a pipeline's version that asks for everyone reads nobody by it.
+      assert [{_by, ^template_id, _at}] = agreements(environment)
+      assert template_id == c.template.id
     end
   end
 
@@ -334,7 +399,7 @@ defmodule Ehos.TemplatePeopleAgreementTest do
       assert [{by, template_id, %DateTime{}}] = agreements(environment)
       assert {by, template_id} == {c.setter.id, c.template.id}
       assert [{:allowed, nil, _actor, _workload, _details}] = given(environment)
-      refute Agreements.reading?(c.application_id, environment.id)
+      refute Agreements.holding(c.application_id, environment.id)
     end
 
     test "of one given by hand, a later deployment by a person does not give the template's", c do

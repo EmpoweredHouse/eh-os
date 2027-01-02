@@ -1,7 +1,0 @@
-project: ehos
-kind: Changed
-body: The form that installs a license file on the License page has its label above the field, and its button below.
-time: 2026-12-22T02:01:00.000000+01:00
-custom:
-  Breaking: "No"
-  Issue: EmpoweredHouse/eh-os#2746

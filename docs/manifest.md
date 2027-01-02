@@ -1,4 +1,4 @@
-# The application manifest, `ehos.manifest/v1` to `v10`
+# The application manifest, `ehos.manifest/v1` to `v11`
 
 An application tells EHOS what it offers in an application manifest: its capabilities, which are
 its declared commands, and the roles made of them ([D-32](adr/0032-application-manifest.md)).
@@ -13,14 +13,15 @@ generator writes against, and what EHOS checks. The rules for the digest are in
 from its `ehos.yaml`, in the application's CI (`mix ehos_contract.manifest`). A manifest written by
 hand against this page is equally valid: EHOS validates the document, not who wrote it.
 
-All ten versions are accepted. A v1 registers an application as it always has; a v2 or later can
+All eleven versions are accepted. A v1 registers an application as it always has; a v2 or later can
 also be deployed, since a v1 says nothing about the workload. A v3 is a v2 that may carry an
 `ehos.yaml/v3`, a v4 one that may carry an `ehos.yaml/v4`, a v5 a v4 whose roles may say which
 other roles they may grant, a v6 a v5 that may carry an `ehos.yaml/v5`, a v7 a v6 that may carry
 an `ehos.yaml/v6`, a v8 a v7 that may carry an `ehos.yaml/v7`, and a v9 a v8 that may carry an
 `ehos.yaml/v8`, and so may be the manifest of a utility service, which offers no capability and
 no role. A v10 is a v9 that may also name the events the application publishes to other
-applications and the events of other applications it subscribes to.
+applications and the events of other applications it subscribes to. A v11 is a v10 that may
+carry an `ehos.yaml/v9`.
 
 ## Submitting one
 
@@ -57,6 +58,7 @@ curl --fail-with-body -H "Authorization: Bearer $EHOS_CREDENTIAL" \
 | 403 | `error: "forbidden"` and `message` | The caller does not hold `ehos.application.register` where it is needed, or holds it neither at the whole platform nor at an application, whatever the document is ([D-50](adr/0050-a-submission-is-refused-before-its-document-is-read.md)) |
 | 413 | `error: "too_large"` and `message` | The body is larger than 1 MiB |
 | 422 | `error: "invalid"` and `message`, and `reasons`, each naming a field and at most 256 Unicode code points long: the first 50 in sorted order, then, if there are more, a line counting them | The document is refused, or is of the other kind than the name is registered as |
+| 429 | `error: "too_many_calls"` and `message`, with `Retry-After` in seconds | The person sent more than 60 documents in a minute. The checks and the submissions through the API and the checks in the console count together |
 
 Every submission that reaches a decision is in the audit record, refused or not.
 
@@ -111,7 +113,7 @@ pinned is the digest.
 | --- | --- | --- |
 | 201 | `deployment`, `image`, `digest`, `authority_digest`, `state: "activating"`, `source`, `build` (null when made from files) | The deployment was decided, and its objects written |
 | 401 | `error` and `message` ([terminal-api.md](terminal-api.md#calling-it)), and a `WWW-Authenticate` challenge | As for a submission |
-| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force, or for an assistant document that opens a capability the deployment in force hides |
+| 403 | `forbidden` | The caller does not hold `ehos.application.deploy` there, or `ehos.application.register` too for a manifest that puts another authority in force, or for an assistant document that opens a capability that a deployment there hides, counted as `diff.capabilities_opened` counts them below |
 | 404 | `not_found` | No environment has that name, or it was removed meanwhile |
 | 409 | `unbound`, `database_kept`, `name_taken`, `name_too_long`, `host_too_long`, `object_taken`, `schema_taken`, `binding_moved`, `not_its_environment`, `conflict` | The environment cannot take it: a need it cannot bind, a database the application used there that the manifest drops, a name another application's there, an entry's name past 63 characters or an address past 253, the deployment's object or a schema another's, a binding that moved meanwhile, an ephemeral environment of another application (D-98), or the deployment could not be recorded |
 | 413 | `too_large` | The body is larger than 1 MiB |
@@ -196,9 +198,11 @@ but does not check them. A body with more graph documents than a deployment may 
 `too_large`. It reads the `assistant` part as the deployment does.
 
 - `diff.capabilities_opened` names each capability that the document opens to an assistant and
-  that the deployment in force hides. It is given whenever the body has an `assistant` part: `[]`
-  when the document opens none, or when EHOS refuses it, and then `refusals` says why. It is
-  missing when the body has no `assistant` part;
+  that a deployment there hides. EHOS counts each deployment there that is pending, activating or
+  active, because an earlier one is in force again if the newer ones fail. When there is none, the
+  field names each capability that the document opens. It is given whenever the body has an
+  `assistant` part: `[]` when the document opens none, or when EHOS refuses it, and then
+  `refusals` says why. It is missing when the body has no `assistant` part;
 - `register.needed` is `true` when it names one, because the deployment then needs
   `ehos.application.register`;
 - a document that EHOS refuses gives its reasons in `refusals`.
@@ -218,6 +222,12 @@ decided; try again once it returns.
 
 A JSON object of at most 1 MiB. Every field below is the whole list: any other field, at any level,
 is refused, and the refusal names it.
+
+The document has at most 32 fields. The same bounds hold inside `engine`, `contracts`,
+`capabilities`, `roles` and, in later versions, `offers`: a list has at most 1000 entries, a
+capability's `principals` at most 32, and an object at most 32 fields. EHOS refuses a longer one by
+its length, and gives no other reason with it. Where a version gives a smaller number, that number
+holds.
 
 | Field | Required | What it holds |
 | --- | --- | --- |
@@ -293,7 +303,7 @@ which also adds `offers.publishes` to the authority form. A test fails while a k
 | Key of `needs` | Comes from | In the authority form |
 | --- | --- | --- |
 | `database` | `ehos.yaml` | no |
-| `people` | `ehos.yaml/v3` ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | no: a people manager agrees to it on its own |
+| `people` | `ehos.yaml/v3` ([D-81](adr/0081-an-application-reads-the-people-directory-as-itself-when-a-people-manager-agrees.md)) | no: a people manager agrees to it on its own. A mapping from `ehos.yaml/v9` |
 | `secrets` | `ehos.yaml/v4` ([D-99](adr/0099-the-values-of-secrets-people-supply-are-kept-in-openbao-in-the-installation-written-by-the-governance-plane-and-read-by-the-operator.md)) | no: people set each value per environment |
 | `egress` | `ehos.yaml/v5` ([D-135](adr/0135-an-application-reaches-a-host-outside-the-installation-only-by-naming-it-in-ehos-yaml-through-a-proxy-of-its-own-that-checks-the-name-in-the-tls-handshake.md)) | yes: a host is somewhere the application may send data |
 | `mail` | `ehos.yaml/v6` ([D-140](adr/0140-an-application-sends-mail-through-ehos-as-itself-to-the-company-s-people-or-to-any-address-as-far-as-an-agreement-for-its-environment-allows.md)) | no: someone who holds `ehos.mail.manage` agrees to it per environment |
@@ -501,6 +511,20 @@ Both keys are authority. The authority form holds each publication whole, and ea
 its name alone. A version that adds or removes a publication, adds, removes or retypes a field of
 one, changes its `idempotent_on`, or adds or removes a subscription has another authority digest.
 A version that changes only the consumers of a subscription keeps it.
+
+## `ehos.manifest/v11`
+
+`ehos.manifest/v10` with one difference: `ehos_yaml` may also be `"ehos.yaml/v9"`, whose
+`needs.people` is a mapping, with `list` and `capabilities`
+([D-259](adr/0259-an-application-lists-the-whole-company-or-only-the-people-with-a-role-in-it-there-and-asks-what-they-may-do-each-as-far-as-a-people-manager-agrees.md)).
+Every other field, check and rule of v10 holds for v11 as written above, `schema` aside, which is
+`"ehos.manifest/v11"`. An earlier manifest that names `ehos.yaml/v9` is refused. A manifest that
+carries an older file can keep its version.
+
+`needs.people` stays outside the authority form in its new form too. A version that asks for another
+list, or for the check, has another manifest digest and the same authority digest. What EHOS
+answers a workload that asks in this form is in the fields of its file
+([`ehos.yaml/v9`](ehos-yaml.md#the-fields-of-ehosyamlv9)).
 
 ## The digests
 

@@ -1,5 +1,5 @@
-# expect: schema (line 2): ehos.yaml/v9 is not a version EHOS accepts
-schema: ehos.yaml/v9
+# expect: schema (line 2): ehos.yaml/v10 is not a version EHOS accepts
+schema: ehos.yaml/v10
 health:
   port: 4001
   ready: /health/ready

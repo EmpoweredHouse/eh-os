@@ -9,7 +9,7 @@ defmodule EhosWeb.Plugs.CloseAfterLargeBody do
   costs a node no more than the 64 KiB `EhosWeb.Plugs.BodyReader` reads, whatever the route.
 
   The static files, the sockets and the plain-HTTP redirect answer before the endpoint's own plugs
-  run, so this wraps the endpoint's `call/2` from outside, as `EhosWeb.Endpoint.Nosniff` does,
+  run, so this wraps the endpoint's `call/2` from outside, as `EhosWeb.Endpoint.DefaultHeaders` does,
   with `@before_compile #{inspect(__MODULE__)}` placed after `use Phoenix.Endpoint`.
   """
 
@@ -31,21 +31,26 @@ defmodule EhosWeb.Plugs.CloseAfterLargeBody do
 
   @impl true
   def call(conn, _opts) do
-    if large?(conn),
-      do: Plug.Conn.register_before_send(conn, &OAuthRefusals.close/1),
-      else: conn
+    if says_at_most?(conn, BodyReader.default_bytes()),
+      do: conn,
+      else: Plug.Conn.register_before_send(conn, &OAuthRefusals.close/1)
   end
 
-  # A body past the default, or one sent in chunks, whose length nobody knows until it ends.
-  defp large?(conn) do
+  @doc """
+  Whether the request's headers say that its body is at most `max` bytes, or name no body at all.
+  A body sent in chunks, whose length nobody knows until it ends, and a repeated or malformed
+  length do not say so.
+  """
+  @spec says_at_most?(Plug.Conn.t(), pos_integer()) :: boolean()
+  def says_at_most?(conn, max) do
     case {Plug.Conn.get_req_header(conn, "content-length"),
           Plug.Conn.get_req_header(conn, "transfer-encoding")} do
-      {[], []} -> false
-      {[length], []} -> not within_default?(Integer.parse(length))
-      _chunked_or_repeated -> true
+      {[], []} -> true
+      {[length], []} -> within?(Integer.parse(length), max)
+      _chunked_or_repeated -> false
     end
   end
 
-  defp within_default?({bytes, ""}), do: bytes <= BodyReader.default_bytes()
-  defp within_default?(_malformed), do: false
+  defp within?({bytes, ""}, max), do: bytes in 0..max
+  defp within?(_malformed, _max), do: false
 end

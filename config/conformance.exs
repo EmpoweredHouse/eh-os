@@ -19,6 +19,9 @@ config :ehos, Ehos.Repo,
 # suite's runner and its results.
 dir = Path.expand("../_build/conformance-run", __DIR__)
 
+# D-257: a key of its own for each run, as the run's database is.
+config :ehos, Ehos.Accounts.SecondFactor.Vault, key: Base.encode64(:crypto.strong_rand_bytes(32))
+
 # The suite's containers reach EHOS through Docker's host gateway, by this name.
 config :ehos, Ehos.Credentials,
   issuer: "https://host.docker.internal:4443",
@@ -59,7 +62,8 @@ config :ehos, Ehos.Application,
     role_binding_expirer: false,
     domain_checker: false,
     mapping_checker: false,
-    data_sessions: false
+    data_sessions: false,
+    alerts: false
   ]
 
 config :logger, :default_formatter, format: "[$level] $message\n"

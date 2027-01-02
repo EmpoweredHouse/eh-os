@@ -139,6 +139,7 @@ metadata:
     app.kubernetes.io/component: egress-proxy
 spec:
   replicas: {{ if hasKey $proxyValues "replicas" }}{{ $proxyValues.replicas }}{{ else }}1{{ end }}
+  {{- include "ehos.rollingUpdate" (ternary $proxyValues.replicas 1 (hasKey $proxyValues "replicas")) | nindent 2 }}
   selector:
     matchLabels:
       {{- include "ehos.selectorLabels" (dict "context" . "component" "egress-proxy") | nindent 6 }}
@@ -155,7 +156,7 @@ spec:
       automountServiceAccountToken: false
       # D-243: no variable for each Service in the namespace, which the list of variables does not allow.
       enableServiceLinks: false
-      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform") }}
+      priorityClassName: {{ include "ehos.priorityClass" (dict "context" $ "for" "platform-waits") }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}

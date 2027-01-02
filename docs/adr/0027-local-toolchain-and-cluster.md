@@ -6,6 +6,10 @@ decision-makers: [Emil]
 
 # D-27 · Tools are pinned with asdf, the local cluster is k3d, and Mix is the only entry point
 
+*Amended by [D-268](0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md) (accepted, 29 December 2026, not built yet):* the
+code of the local cluster moves to `ehos_platform` in ehos-tools, and Mix is the entry point for the
+cluster of EHOS's developers only. A person who does not develop EHOS starts it with `ehosctl local`.
+
 *Amended by [D-45](0045-local-cluster-serves-ehos-over-tls.md) (accepted, 27 September 2026):* the
 local cluster serves EHOS at `https://ehos.localhost`, with a certificate from cert-manager, and
 under that name from inside the cluster.

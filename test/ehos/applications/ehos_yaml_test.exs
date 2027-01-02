@@ -2,12 +2,15 @@ defmodule Ehos.Applications.EhosYamlTest do
   use ExUnit.Case, async: true
 
   alias Ehos.Applications.{EhosYaml, Manifest}
-  alias Ehos.Applications.EhosYaml.{Database, Health, Serve, Service, SignIn, V7}
+  alias Ehos.Applications.EhosYaml.{Database, Health, People, Serve, Service, SignIn, V7}
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-51"
 
   @corpus "test/support/fixtures/ehos_yaml"
   @health "health:\n  port: 4001\n  ready: /health/ready\n  live: /health/live\n"
+  # Far over what a refused file takes, and far under what the work a bound prevents takes.
+  @most_reductions 1_000_000
 
   # The first ```yaml block of the page that explains the format.
   defp documented_example do
@@ -147,7 +150,10 @@ defmodule Ehos.Applications.EhosYamlTest do
 
     # yamerl's work grows with the square of how deep a file nests: 64 KiB of `[` took it over a
     # minute, and 64 KiB of `- ` three seconds, before either was refused.
-    test "files crafted to make the parser work are refused at once" do
+    # The reason bounds the parser: a file it works on for long is refused for its budget, as "a
+    # file the parser would work on for long" shows; the reductions bound what runs outside it. A
+    # clock here would time how busy the machine is (#2788).
+    test "files crafted to make the parser work are refused for their shape, before its budget runs out" do
       half = div(EhosYaml.max_bytes(), 2) - 16
 
       for {text, reason} <- [
@@ -158,15 +164,18 @@ defmodule Ehos.Applications.EhosYamlTest do
             {String.duplicate("---\n", div(half, 2)),
              "the file holds more than one YAML document"}
           ] do
-        {microseconds, errors} = :timer.tc(fn -> refused(text) end)
+        {reductions, errors} = Reductions.counted(fn -> refused(text) end)
 
         assert [%{message: message}] = errors
         assert String.starts_with?(message, reason)
-        assert microseconds < 1_000_000, "#{reason}: #{div(microseconds, 1000)} ms"
+        assert reductions < @most_reductions, "#{reason}: #{reductions} reductions"
       end
     end
 
-    test "a list of more than 256 entries is refused whole, at once" do
+    # A reason for each entry finds it by its index: 5 000 entries took 16 million reductions, and
+    # 30 000 over a second. Refused whole, 5 000 take about 11 000. The list is no longer than
+    # shows that, since the parser reads all of it within a budget of real time.
+    test "a list of more than 256 entries is refused whole, with no reason for each entry" do
       long = fn count ->
         "schema: ehos.yaml/v1\n" <>
           @health <> "serves: [#{Enum.join(List.duplicate("1", count), ",")}]\n"
@@ -174,9 +183,10 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       assert length(refused(long.(256))) == 51
 
-      {microseconds, errors} = :timer.tc(fn -> refused(long.(30_000)) end)
+      text = long.(5_000)
+      {reductions, errors} = Reductions.counted(fn -> refused(text) end)
       assert [%{path: "serves", line: 6, message: "lists more than 256 entries"}] = errors
-      assert microseconds < 1_000_000, "#{div(microseconds, 1000)} ms"
+      assert reductions < @most_reductions, "took #{reductions} reductions"
     end
 
     # yamerl holds back a flow collection's tokens and copies them for each one it adds, so one
@@ -770,6 +780,92 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
   end
 
+  describe "ehos.yaml/v9 (D-259)" do
+    @describetag evidence: "D-259"
+
+    @v9 %{
+      "schema" => "ehos.yaml/v9",
+      "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+    }
+
+    defp asking(people), do: Map.put(@v9, "needs", %{"people" => people})
+
+    defp reasons(file),
+      do: file |> EhosYaml.read() |> elem(1) |> Enum.map(&{&1.path, &1.message})
+
+    test "a file says whose people it lists, and may ask to check what they may do" do
+      for {people, read, shown} <- [
+            {%{"list" => "company"}, %People{list: :company},
+             %{"list" => "company", "capabilities" => nil}},
+            {%{"list" => "application"}, %People{list: :application},
+             %{"list" => "application", "capabilities" => nil}},
+            {%{"list" => "application", "capabilities" => "check"},
+             %People{list: :application, capabilities: :check},
+             %{"list" => "application", "capabilities" => "check"}},
+            {%{"list" => "company", "capabilities" => "check"},
+             %People{list: :company, capabilities: :check},
+             %{"list" => "company", "capabilities" => "check"}}
+          ] do
+        assert {:ok, model} = EhosYaml.read(asking(people))
+        assert model.people == read
+        assert EhosYaml.to_map(model)["needs"]["people"] == shown
+      end
+    end
+
+    test "a file that asks nothing of the people reads nobody" do
+      assert {:ok, %EhosYaml{version: "ehos.yaml/v9", people: nil} = model} = EhosYaml.read(@v9)
+      assert EhosYaml.to_map(model)["needs"]["people"] == nil
+    end
+
+    test "a list is required, each part has its values, and read is no longer one" do
+      assert reasons(asking("read")) == [{"needs.people", "must be a mapping of keys to values"}]
+
+      assert reasons(asking(%{"capabilities" => "check"})) == [
+               {"needs.people.list",
+                "is required: whose people the workload lists, company or application"}
+             ]
+
+      assert reasons(asking(%{"list" => "team"})) == [
+               {"needs.people.list",
+                "must be company, for everyone in the company, or application, for only the " <>
+                  "people with a role in this application"}
+             ]
+
+      assert reasons(asking(%{"list" => "company", "capabilities" => "list"})) == [
+               {"needs.people.capabilities",
+                "must be check, the one way to ask what people may do"}
+             ]
+
+      assert reasons(asking(%{"list" => "company", "roles" => "read"})) == [
+               {"needs.people.roles", "is not a field of ehos.yaml/v9"}
+             ]
+    end
+
+    test "no older version takes the mapping" do
+      v8 = Map.put(asking(%{"list" => "application"}), "schema", "ehos.yaml/v8")
+      assert reasons(v8) == [{"needs.people", "must be read, the one way to need the people"}]
+    end
+
+    test "a utility service still may not ask, and what v8 checks beside its schema holds" do
+      service =
+        Map.merge(asking(%{"list" => "application"}), %{
+          "kind" => "service",
+          "application" => "invoice-pdf"
+        })
+
+      assert reasons(service) == [
+               {"needs.people",
+                "is not for a utility service, which does not read the people directory: remove it"}
+             ]
+
+      twice = [%{"name" => "stamps"}, %{"name" => "stamps"}]
+
+      assert reasons(Map.put(@v9, "needs", %{"services" => twice})) == [
+               {"needs.services[1].name", "is also the name of needs.services[0]"}
+             ]
+    end
+  end
+
   describe "conversion (D-51)" do
     # Each valid v1 file of the corpus, converted to the newest version through each one between,
     # and checked against one written by hand; reading either gives the same model, but for the
@@ -794,21 +890,28 @@ defmodule Ehos.Applications.EhosYamlTest do
     end
 
     @tag evidence: "D-81"
-    test "a v2 file is the same file in v3, which reads nobody, and on to v8" do
+    test "a v2 file is the same file in v3, which reads nobody, and on to v9" do
       v2 = %{"schema" => "ehos.yaml/v2", "sign_in" => %{}}
-      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v8"}}
+      assert EhosYaml.converted(v2) == {:ok, %{v2 | "schema" => "ehos.yaml/v9"}}
       assert EhosYaml.V3.from_v2(v2) == %{v2 | "schema" => "ehos.yaml/v3"}
     end
 
     @tag evidence: "D-98"
-    test "a v3 file is the same file in v4, which seeds nothing, and on to v8" do
+    test "a v3 file is the same file in v4, which seeds nothing, and on to v9" do
       v3 = %{"schema" => "ehos.yaml/v3", "needs" => %{"people" => "read"}}
-      assert EhosYaml.converted(v3) == {:ok, %{v3 | "schema" => "ehos.yaml/v8"}}
+
+      assert EhosYaml.converted(v3) ==
+               {:ok,
+                %{
+                  "schema" => "ehos.yaml/v9",
+                  "needs" => %{"people" => %{"list" => "company"}}
+                }}
+
       assert EhosYaml.V4.from_v3(v3) == %{v3 | "schema" => "ehos.yaml/v4"}
     end
 
     @tag evidence: "D-135"
-    test "a v4 file is the same file in v5, which reaches no host, and on to v8" do
+    test "a v4 file is the same file in v5, which reaches no host, and on to v9" do
       v4 = %{
         "schema" => "ehos.yaml/v4",
         "needs" => %{"database" => %{"engine" => "postgres", "seed" => ["/app/bin/seed"]}},
@@ -821,11 +924,11 @@ defmodule Ehos.Applications.EhosYamlTest do
                EhosYaml.read(%{v4 | "schema" => "ehos.yaml/v5"})
 
       assert {:ok, %EhosYaml{egress: []}} = EhosYaml.read(v4)
-      assert EhosYaml.converted(v4) == {:ok, %{v4 | "schema" => "ehos.yaml/v8"}}
+      assert EhosYaml.converted(v4) == {:ok, %{v4 | "schema" => "ehos.yaml/v9"}}
     end
 
     @tag evidence: "D-140"
-    test "a v5 file is the same file in v6, which sends no mail, and on to v8" do
+    test "a v5 file is the same file in v6, which sends no mail, and on to v9" do
       v5 = %{
         "schema" => "ehos.yaml/v5",
         "needs" => %{"egress" => [%{"host" => "registry.example.org"}]},
@@ -839,7 +942,7 @@ defmodule Ehos.Applications.EhosYamlTest do
                EhosYaml.read(v6)
 
       assert {:ok, %EhosYaml{mail: nil}} = EhosYaml.read(v5)
-      assert EhosYaml.converted(v5) == {:ok, %{v5 | "schema" => "ehos.yaml/v8"}}
+      assert EhosYaml.converted(v5) == {:ok, %{v5 | "schema" => "ehos.yaml/v9"}}
     end
 
     @tag evidence: "D-143"
@@ -858,32 +961,60 @@ defmodule Ehos.Applications.EhosYamlTest do
 
       assert {:ok, %EhosYaml{compute: nil}} = EhosYaml.read(v6)
 
-      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v9"}) == :error
+      assert EhosYaml.converted(%{"schema" => "ehos.yaml/v10"}) == :error
       assert EhosYaml.converted("not a document") == :error
     end
 
     @tag evidence: "D-175"
-    test "a v7 file is the same file in v8, an application that asks for no service, and a v8 file is kept as it is" do
+    test "a v7 file is the same file in v8, an application that asks for no service" do
       v7 = %{
         "schema" => "ehos.yaml/v7",
         "needs" => %{"compute" => %{"memory" => "1Gi"}},
         "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
       }
 
-      assert {:ok, v8} = EhosYaml.converted(v7)
+      v8 = EhosYaml.V8.from_v7(v7)
       assert v8 == %{v7 | "schema" => "ehos.yaml/v8"}
 
       assert {:ok, new} = EhosYaml.read(v8)
       assert {:ok, old} = EhosYaml.read(v7)
       assert new == %{old | version: "ehos.yaml/v8"}
       assert {new.kind, new.services} == {:application, []}
+    end
 
-      assert EhosYaml.converted(v8) == {:ok, v8}
+    @tag evidence: "D-259"
+    test "a v8 file that reads the people lists the company in v9, and a v9 file is kept as it is" do
+      v8 = %{
+        "schema" => "ehos.yaml/v8",
+        "needs" => %{"people" => "read", "compute" => %{"memory" => "1Gi"}},
+        "health" => %{"port" => 4001, "ready" => "/r", "live" => "/l"}
+      }
+
+      assert {:ok, v9} = EhosYaml.converted(v8)
+
+      assert v9 == %{
+               v8
+               | "schema" => "ehos.yaml/v9",
+                 "needs" => %{
+                   "people" => %{"list" => "company"},
+                   "compute" => %{"memory" => "1Gi"}
+                 }
+             }
+
+      assert {:ok, old} = EhosYaml.read(v8)
+
+      assert EhosYaml.read(v9) ==
+               {:ok, %{old | version: "ehos.yaml/v9", people: %People{list: :company}}}
+
+      assert EhosYaml.converted(v9) == {:ok, v9}
+
+      nobody = Map.delete(v8, "needs")
+      assert EhosYaml.converted(nobody) == {:ok, %{nobody | "schema" => "ehos.yaml/v9"}}
     end
   end
 
   describe "versions" do
-    test "v1 to v8, the newest" do
+    test "v1 to v9, the newest" do
       assert EhosYaml.versions() == [
                "ehos.yaml/v1",
                "ehos.yaml/v2",
@@ -892,20 +1023,21 @@ defmodule Ehos.Applications.EhosYamlTest do
                "ehos.yaml/v5",
                "ehos.yaml/v6",
                "ehos.yaml/v7",
-               "ehos.yaml/v8"
+               "ehos.yaml/v8",
+               "ehos.yaml/v9"
              ]
 
-      assert EhosYaml.latest() == "ehos.yaml/v8"
+      assert EhosYaml.latest() == "ehos.yaml/v9"
     end
 
     test "each version's schema is the file the release carries, byte for byte" do
-      for version <- ~w(v1 v2 v3 v4 v5 v6 v7 v8) do
+      for version <- ~w(v1 v2 v3 v4 v5 v6 v7 v8 v9) do
         assert EhosYaml.schema_document("ehos.yaml/" <> version) ==
                  {:ok, File.read!("priv/schemas/ehos.yaml/#{version}.json")}
       end
 
-      assert EhosYaml.schema_document("ehos.yaml/v9") == :error
-      assert EhosYaml.schema("ehos.yaml/v9") == :error
+      assert EhosYaml.schema_document("ehos.yaml/v10") == :error
+      assert EhosYaml.schema("ehos.yaml/v10") == :error
     end
 
     test "every schema in priv/schemas/ehos.yaml is a version EHOS accepts, named by its title" do

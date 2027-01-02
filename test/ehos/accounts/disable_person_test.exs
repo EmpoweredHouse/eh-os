@@ -29,7 +29,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
     test "loses every session they had, and the tokens are returned to disconnect them",
          %{scope: scope} do
       person = person_fixture()
-      session = Accounts.generate_person_session_token(person)
+      session = Ehos.AccountsFixtures.person_session_token(person)
 
       {disabled, tokens} = disable!(scope, person)
 
@@ -112,7 +112,7 @@ defmodule Ehos.Accounts.DisablePersonTest do
 
     test "changes nothing for someone not disabled, and says so", %{scope: scope} do
       person = person_fixture()
-      session = Accounts.generate_person_session_token(person)
+      session = Ehos.AccountsFixtures.person_session_token(person)
 
       assert {:ok, _person} = Accounts.enable_person(scope, person)
 

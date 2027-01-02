@@ -89,7 +89,7 @@ defmodule Ehos.Dev.Doctor do
   end
 
   defp check_tool({"elixir", pinned}, _runner, runtime) do
-    # asdf pins Elixir as "1.20.4-otp-28"; the VM reports "1.20.4".
+    # asdf pins Elixir as "1.20.5-otp-28"; the VM reports "1.20.5".
     [version | _] = String.split(pinned, "-otp-")
     compare("elixir", pinned, version, runtime.elixir)
   end

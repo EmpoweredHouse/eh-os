@@ -1,0 +1,580 @@
+suite: the key that encrypts the secrets of second factors (D-257)
+release:
+  name: ehos
+  namespace: ehos-system
+set:
+  image.digest: sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+  governance.host: ehos.example.com
+tests:
+  - it: generates a key of 32 random bytes in Base64, and keeps the secret on uninstall
+    template: templates/governance-second-factor-key.yaml
+    asserts:
+      - equal:
+          path: metadata.name
+          value: ehos-governance-second-factor-key
+      # Base64 of the 44 characters that are Base64 of 32 bytes: 60 characters, one "=" at the end.
+      - matchRegex:
+          path: data["second-factor-key"]
+          pattern: ^[A-Za-z0-9+/]{59}=$
+      - equal:
+          path: metadata.annotations["helm.sh/resource-policy"]
+          value: keep
+
+  - it: generates the secret when the value is missing, as --reuse-values from before it leaves it
+    template: templates/governance-second-factor-key.yaml
+    set:
+      governance.secondFactorKey: null
+    asserts:
+      - hasDocuments:
+          count: 1
+      - exists:
+          path: data["second-factor-key"]
+
+  - it: keeps the key already in the cluster, so an upgrade does not change it
+    template: templates/governance-second-factor-key.yaml
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+        # The keeper lists the Services of ehos-data for kept instances (#1604): the fake
+        # cluster lists a kind only when it holds one of it, so it holds one elsewhere.
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-second-factor-key
+            namespace: ehos-system
+          data:
+            second-factor-key: a2VwdC1mcm9tLWJlZm9yZQ==
+    asserts:
+      - equal:
+          path: data
+          value:
+            second-factor-key: a2VwdC1mcm9tLWJlZm9yZQ==
+
+  # #3047: a governance plane that names the key had one, so a missing Secret is a lost key.
+  - it: keeps the key of an installation whose governance plane runs with it
+    template: templates/governance-second-factor-key.yaml
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                - name: governance
+                  env:
+                  - name: EHOS_ROLE
+                    value: governance
+                  - name: SECOND_FACTOR_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: ehos-governance-second-factor-key
+                        key: second-factor-key
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-second-factor-key
+            namespace: ehos-system
+          data: {second-factor-key: a2VwdC1mcm9tLWJlZm9yZQ==}
+    asserts:
+      - equal:
+          path: data
+          value:
+            second-factor-key: a2VwdC1mcm9tLWJlZm9yZQ==
+
+  # The governance plane of an EHOS before 0.48.0 names no key.
+  - it: generates a key on an upgrade from before EHOS had one
+    template: templates/governance-second-factor-key.yaml
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                - name: governance
+                  env:
+                  - name: EHOS_ROLE
+                    value: governance
+    asserts:
+      - matchRegex:
+          path: data["second-factor-key"]
+          pattern: ^[A-Za-z0-9+/]{59}=$
+
+  - it: refuses to generate a key when the governance plane runs with one and its Secret is gone
+    template: templates/governance-second-factor-key.yaml
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                - name: governance
+                  env:
+                  - name: EHOS_ROLE
+                    value: governance
+                  - name: SECOND_FACTOR_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: ehos-governance-second-factor-key
+                        key: second-factor-key
+    asserts:
+      - failedTemplate:
+          errorPattern: "the Secret ehos-governance-second-factor-key does not hold the key of second factors.*would refuse every code.*ehosctl server restore-keys"
+
+  - it: refuses to generate a key over a Secret whose key is empty
+    template: templates/governance-second-factor-key.yaml
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                - name: governance
+                  env:
+                  - name: EHOS_ROLE
+                    value: governance
+                  - name: SECOND_FACTOR_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: ehos-governance-second-factor-key
+                        key: second-factor-key
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-second-factor-key
+            namespace: ehos-system
+          data: {second-factor-key: ""}
+    asserts:
+      - failedTemplate:
+          errorPattern: "the Secret ehos-governance-second-factor-key does not hold the key of second factors.*would refuse every code.*ehosctl server restore-keys"
+
+  - it: refuses to generate a key over a Secret that has no such field
+    template: templates/governance-second-factor-key.yaml
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                - name: governance
+                  env:
+                  - name: EHOS_ROLE
+                    value: governance
+                  - name: SECOND_FACTOR_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: ehos-governance-second-factor-key
+                        key: second-factor-key
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: ehos-governance-second-factor-key
+            namespace: ehos-system
+          data: {other: a2VwdA==}
+    asserts:
+      - failedTemplate:
+          errorPattern: "the Secret ehos-governance-second-factor-key does not hold the key of second factors.*would refuse every code.*ehosctl server restore-keys"
+
+  # `helm upgrade` without the values that named it, for one.
+  - it: refuses to generate a key when the values no longer name the company's Secret
+    template: templates/governance-second-factor-key.yaml
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                - name: governance
+                  env:
+                  - name: EHOS_ROLE
+                    value: governance
+                  - name: SECOND_FACTOR_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: my-second-factor-key
+                        key: second-factor-key
+        - apiVersion: v1
+          kind: Secret
+          metadata:
+            name: my-second-factor-key
+            namespace: ehos-system
+          data: {second-factor-key: a2VwdA==}
+    asserts:
+      - failedTemplate:
+          errorPattern: "runs with the key of second factors in the Secret my-second-factor-key.*governance.secondFactorKey.existingSecret"
+
+  - it: generates and refuses nothing while the values name the company's Secret
+    template: templates/governance-second-factor-key.yaml
+    set:
+      governance.secondFactorKey.existingSecret: my-second-factor-key
+    kubernetesProvider:
+      scheme:
+        "storage.k8s.io/v1/StorageClass":
+          gvr:
+            group: storage.k8s.io
+            version: v1
+            resource: storageclasses
+          namespaced: false
+        "v1/Secret":
+          gvr:
+            version: v1
+            resource: secrets
+          namespaced: true
+        "v1/Service":
+          gvr:
+            version: v1
+            resource: services
+          namespaced: true
+        "apps/v1/Deployment":
+          gvr:
+            group: apps
+            version: v1
+            resource: deployments
+          namespaced: true
+      objects:
+        - apiVersion: storage.k8s.io/v1
+          kind: StorageClass
+          metadata:
+            name: local-path
+            annotations: {storageclass.kubernetes.io/is-default-class: "true"}
+          provisioner: rancher.io/local-path
+        - apiVersion: v1
+          kind: Service
+          metadata:
+            name: unrelated
+            namespace: default
+        - apiVersion: apps/v1
+          kind: Deployment
+          metadata:
+            name: ehos-governance
+            namespace: ehos-system
+          spec:
+            template:
+              spec:
+                containers:
+                - name: governance
+                  env:
+                  - name: EHOS_ROLE
+                    value: governance
+                  - name: SECOND_FACTOR_KEY
+                    valueFrom:
+                      secretKeyRef:
+                        name: my-second-factor-key
+                        key: second-factor-key
+    asserts:
+      - hasDocuments:
+          count: 0
+
+  - it: uses the company's secret, and generates none
+    set:
+      governance.secondFactorKey.existingSecret: my-second-factor-key
+    asserts:
+      - hasDocuments:
+          count: 0
+        template: templates/governance-second-factor-key.yaml
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SECOND_FACTOR_KEY
+            valueFrom:
+              secretKeyRef:
+                name: my-second-factor-key
+                key: second-factor-key
+        template: templates/governance.yaml
+        documentSelector:
+          path: kind
+          value: Deployment
+
+  - it: gives the key to the governance plane's server
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - contains:
+          path: spec.template.spec.containers[0].env
+          content:
+            name: SECOND_FACTOR_KEY
+            valueFrom:
+              secretKeyRef:
+                name: ehos-governance-second-factor-key
+                key: second-factor-key
+
+  - it: never gives the key to the migrations
+    template: templates/governance.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.initContainers[0].env[*].name
+          pattern: ^SECOND_FACTOR_KEY$
+
+  - it: never gives the key to the operator
+    template: templates/operator.yaml
+    documentSelector:
+      path: kind
+      value: Deployment
+    asserts:
+      - notMatchRegex:
+          path: spec.template.spec.containers[0].env[*].name
+          pattern: ^SECOND_FACTOR_KEY$

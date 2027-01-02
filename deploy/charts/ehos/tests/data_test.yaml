@@ -60,8 +60,27 @@ tests:
           path: spec.imageName
           pattern: "@sha256:[a-f0-9]{64}$"
 
-  # D-108: by default, a second instance for non-production environments, with half of shared's
-  # shared buffers (D-241).
+  # D-241, #2313: shared has trial's shared buffers and memory request, above the 112 MiB it used
+  # at its peak, so EHOS's requests with the security store fit the minimum server.
+  - it: gives shared 64MB of shared buffers and a request of 128Mi
+    documentSelector:
+      path: metadata.name
+      value: shared
+    asserts:
+      - equal:
+          path: spec.resources
+          value:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 512Mi
+      - equal:
+          path: spec.postgresql.parameters.shared_buffers
+          value: 64MB
+
+  # D-108: by default, a second instance for non-production environments, with the same shared
+  # buffers as shared (D-241).
   - it: makes trial, the instance candidates' databases live on, by default
     documentSelector:
       path: metadata.name
@@ -110,6 +129,12 @@ tests:
           value: "0"
 
   - it: leaves an instance with no parameters to PostgreSQL's own settings but EHOS's
+    set:
+      dataResources.postgres:
+        - name: shared
+          version: 18
+          imageName: ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie@sha256:172f3273cdd8d0214c5afaccdc4c1cfa3d4e2d67bc335d999c4fd1258ce54ebb
+          storageSize: 1Gi
     documentSelector:
       path: metadata.name
       value: shared

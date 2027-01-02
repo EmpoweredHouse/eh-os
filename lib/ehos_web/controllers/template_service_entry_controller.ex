@@ -167,7 +167,7 @@ defmodule EhosWeb.TemplateServiceEntryController do
   def message(:not_production, _application, _template),
     do:
       "The source is not a production environment. A preview copies the service from the " <>
-        "version in force in a production environment. Name one."
+        "active version in a production environment. Name one."
 
   def message(:no_hosts, _application, _template),
     do:

@@ -37,7 +37,7 @@ defmodule Ehos.Dev.EventsAppsTest do
       test_pid = self()
       stub(CommandRunnerMock, :run, &built(test_pid, &1, &2))
 
-      assert EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+      assert EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                runner: CommandRunnerMock
              ) ==
                :ok
@@ -54,9 +54,9 @@ defmodule Ehos.Dev.EventsAppsTest do
                "--build-arg",
                "OTP=events_a",
                "--build-arg",
-               "ERLANG=28.5.0.7",
+               "ERLANG=28.5.0.11",
                "--build-arg",
-               "ELIXIR=1.20.4-otp-28",
+               "ELIXIR=1.20.5-otp-28",
                "--output",
                "type=local,dest=#{Path.join(out, "projects/events_a")}",
                Path.join(out, "context")
@@ -149,7 +149,7 @@ defmodule Ehos.Dev.EventsAppsTest do
       expect(CommandRunnerMock, :run, fn "docker", ["build" | _args] -> {"no network\n", 1} end)
 
       assert {:error, message} =
-               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                  runner: CommandRunnerMock
                )
 
@@ -164,7 +164,7 @@ defmodule Ehos.Dev.EventsAppsTest do
       end)
 
       assert {:error, message} =
-               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                  runner: CommandRunnerMock
                )
 
@@ -185,7 +185,7 @@ defmodule Ehos.Dev.EventsAppsTest do
       end)
 
       assert {:error, message} =
-               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                  runner: CommandRunnerMock
                )
 
@@ -206,7 +206,7 @@ defmodule Ehos.Dev.EventsAppsTest do
       end)
 
       assert {:error, message} =
-               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                  runner: CommandRunnerMock
                )
 
@@ -231,7 +231,7 @@ defmodule Ehos.Dev.EventsAppsTest do
       end)
 
       assert {:error, message} =
-               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                  runner: CommandRunnerMock
                )
 
@@ -263,7 +263,7 @@ defmodule Ehos.Dev.EventsAppsTest do
       end)
 
       assert {:error, message} =
-               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                  runner: CommandRunnerMock
                )
 
@@ -289,7 +289,7 @@ defmodule Ehos.Dev.EventsAppsTest do
       end)
 
       assert {:error, message} =
-               EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+               EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                  runner: CommandRunnerMock
                )
 
@@ -302,7 +302,7 @@ defmodule Ehos.Dev.EventsAppsTest do
     test "says Docker is missing", %{ehosctl: ehosctl, out: out} do
       expect(CommandRunnerMock, :run, fn "docker", _args -> {:error, :not_found} end)
 
-      assert EventsApps.make(out, ehosctl, {"28.5.0.7", "1.20.4-otp-28"},
+      assert EventsApps.make(out, ehosctl, {"28.5.0.11", "1.20.5-otp-28"},
                runner: CommandRunnerMock
              ) == {:error, "ehosctl init events_a: `docker` is not installed"}
     end

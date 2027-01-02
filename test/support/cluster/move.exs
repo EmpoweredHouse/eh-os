@@ -1,10 +1,10 @@
 # Run by test/cluster/move_test.exs in the governance pod, with `bin/ehos eval`, after a prelude
 # that binds administrator.exs and environment.exs. It invites `moved@move.test`, unless an earlier
 # run did, since EHOS never deletes a person and a developer's cluster would collect one a run
-# (#1311); gives them a new password as the settings page sets it, and issues them a
-# credential for EHOS's API as the terminal's sign-in does (D-89): EHOS names its issuer, the
-# console's address, in it. Prints one line, `MOVE <json>`, with the person's address, password and
-# credential, which the test never prints.
+# (#1311); gives them a new password as the settings page sets it, or with the release command's
+# link after an earlier run, and issues them a credential for EHOS's API as the terminal's sign-in
+# does (D-89): EHOS names its issuer, the console's address, in it. Prints one line,
+# `MOVE <json>`, with the person's address, password and credential, which the test never prints.
 
 alias Ehos.Accounts
 alias Ehos.Accounts.Scope
@@ -23,6 +23,7 @@ alias Ehos.Repo
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
     # The administrator first: in a new cluster, the first person invited becomes it.
     _administrator = administrator.()
     email = "moved@move.test"
@@ -30,10 +31,22 @@ alias Ehos.Repo
     # Well past the 12 characters a password needs, and nothing a form encoding mangles.
     password = 24 |> :crypto.strong_rand_bytes() |> Base.url_encode64(padding: false)
 
-    case Accounts.update_person_password(Scope.for_person(person), %{
-           "password" => password,
-           "password_confirmation" => password
-         }) do
+    attrs = %{"password" => password, "password_confirmation" => password}
+
+    # #2965: a change in the settings asks for the current password, which an earlier run printed
+    # and kept nowhere; the release command's link sets a new one, as for a lost password. The
+    # person never confirmed, so the link may be an invitation's. A link is never printed.
+    released = Accounts.password?(person) && Accounts.release_second_factors(email)
+
+    set =
+      case released do
+        false -> Accounts.update_person_password(Scope.for_person(person), attrs)
+        {:ok, %{link: {:reset, token}}} -> Accounts.reset_password(token, attrs)
+        {:ok, %{link: {:invitation, token}}} -> Accounts.accept_invitation(token, attrs)
+        {:error, reason} -> {:error, reason}
+      end
+
+    case set do
       {:ok, _changed} -> :ok
       {:error, _refused} -> raise "the password was not set"
     end

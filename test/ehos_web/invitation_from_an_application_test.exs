@@ -218,7 +218,8 @@ defmodule EhosWeb.InvitationFromAnApplicationTest do
                  "id" => c.client.id,
                  "email" => c.client.email,
                  "name" => nil,
-                 "state" => "invited"
+                 "state" => "invited",
+                 "second_factor" => false
                },
                "delivery" => "mailed"
              }

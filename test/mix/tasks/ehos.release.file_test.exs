@@ -59,6 +59,17 @@ defmodule Mix.Tasks.Ehos.Release.FileTest do
              )
   end
 
+  @tag evidence: "D-268"
+  test "names the oldest Kubernetes a local cluster may run for the release", context do
+    %{tmp_dir: dir, repository: repository, commit: commit} = context
+    output = Path.join(dir, "release.json")
+
+    release!(repository, commit, ["--output", output])
+
+    assert output |> File.read!() |> Jason.decode!() |> Map.fetch!("oldest_kubernetes") ==
+             "1.37"
+  end
+
   # What the release job's Package does, and what a run by hand relies on to show the release's
   # SHA-256: `git archive` of a commit, whatever the working tree or later commits hold.
   @tag evidence: "D-92"

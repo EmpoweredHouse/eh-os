@@ -10,6 +10,8 @@ defmodule Ehos.Assistants.DocumentTest do
 
   @moduletag evidence: "D-214"
 
+  doctest Document
+
   @offered [
     {"library.find_book", "query"},
     {"library.lend_book", "command"},
@@ -31,6 +33,15 @@ defmodule Ehos.Assistants.DocumentTest do
     # The same document written otherwise has the same digest.
     reordered = document |> Jason.encode!(pretty: true)
     assert {:ok, %{digest: ^digest}} = Document.read(reordered, offering(@offered))
+  end
+
+  # D-91: what `GET /api/v1` says EHOS accepts is what it reads.
+  test "reads a document of every version it lists, and refuses another" do
+    for version <- Document.versions() do
+      assert {:ok, _kept} = read(%{document(@offered) | "schema" => version})
+    end
+
+    assert refused(%{document(@offered) | "schema" => "ehos.assistant/v2"}) != []
   end
 
   test "keeps a document that opens nothing" do

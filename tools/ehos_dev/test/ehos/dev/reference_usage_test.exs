@@ -433,7 +433,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
   describe "the cluster" do
     test "is the local cluster's k3d configuration with its own name, registry, subnet and memory" do
-      local = YamlElixir.read_from_file!(Cluster.config_file())
+      local = EhosPlatform.K3d.Cluster.config(Cluster.cluster())
       config = ReferenceUsage.k3d_config(local, "6g")
 
       assert config["metadata"]["name"] == "ehos-reference"
@@ -444,7 +444,7 @@ defmodule Ehos.Dev.ReferenceUsageTest do
                "hostPort" => "5112"
              }
 
-      assert config["subnet"] == "10.249.0.0/24"
+      assert config["subnet"] == "10.250.0.0/24"
       assert config["options"]["runtime"]["serversMemory"] == "6g"
       assert config["ports"] == local["ports"]
       assert config["image"] == local["image"]
@@ -890,9 +890,21 @@ defmodule Ehos.Dev.ReferenceUsageTest do
       pid_file = Path.join(dir, "pid")
       terminal = terminal(dir, ~s(echo $$ > "#{pid_file}"; exec sleep 30))
 
-      assert_raise RuntimeError, "ehosctl deploy ledger did not end within 1 s", fn ->
-        Terminal.run(terminal, ["deploy", "ledger", "--env", "x"], 1_000)
-      end
+      # A busy machine may not start the program within a second, so more time is given only then:
+      # what is not started leaves no process to look for.
+      assert Enum.find([1, 5, 25], fn seconds ->
+               assert_raise RuntimeError,
+                            "ehosctl deploy ledger did not end within #{seconds} s",
+                            fn ->
+                              Terminal.run(
+                                terminal,
+                                ["deploy", "ledger", "--env", "x"],
+                                seconds * 1_000
+                              )
+                            end
+
+               match?({:ok, <<_, _::binary>>}, File.read(pid_file))
+             end)
 
       pid = pid_file |> File.read!() |> String.trim()
       {state, _status} = System.cmd("ps", ["-p", pid, "-o", "stat="])
@@ -935,12 +947,13 @@ defmodule Ehos.Dev.ReferenceUsageTest do
 
     # The authenticated live sessions: from the account's to the end of the console's.
     [_before, sessions] = String.split(router, "live_session :account,", parts: 2)
-    [sessions, _after] = String.split(sessions, "live_session :current_person,", parts: 2)
+    [sessions, _after] = String.split(sessions, "\n  end\n", parts: 2)
     routes = for [_, path] <- Regex.scan(~r/^\s+live "([^"]+)"/m, sessions), do: path
 
     # A token, or the id of a record the run makes, names no page known before the run.
     unknown = [
       "/account/profile/confirm-email/:token",
+      "/account/second-factor/:token",
       "/applications/:name/promotions/:id",
       "/applications/:name/deployments/:id/graph",
       "/domains/:name",

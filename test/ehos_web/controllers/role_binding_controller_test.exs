@@ -359,7 +359,7 @@ defmodule EhosWeb.RoleBindingControllerTest do
 
       assert c.conn |> bind(c.administrator, body) |> json_response(409) == %{
                "error" => "not_in_force",
-               "message" => "office.accountant is not a role of the version in force there."
+               "message" => "office.accountant is not a role of the current version there."
              }
 
       assert [%Event{reason: "escalation", via: :api} | _] = rows("role_binding.bind", :refused)

@@ -28,6 +28,11 @@ defmodule EhosWeb.PeopleLiveTest do
     view
   end
 
+  # The code in its own element: a pattern over the whole page can match another text first.
+  defp shown_code(view, notice) do
+    view |> element("#{notice} code") |> render() |> LazyHTML.from_fragment() |> LazyHTML.text()
+  end
+
   test "someone who holds ehos.people.manage sees everyone, invited or joined", %{conn: conn} do
     administrator = person_fixture()
     bind_role(administrator, "ehos.administrator")
@@ -281,13 +286,150 @@ defmodule EhosWeb.PeopleLiveTest do
     end
   end
 
+  describe "a code in place of a person's mailbox" do
+    @describetag evidence: "D-257"
+
+    test "is shown once to the people manager, and stands in for the person's old mailbox", c do
+      person = person_fixture()
+      scope = Scope.for_person(person)
+
+      {:ok, _person} =
+        Accounts.request_email_change(
+          scope,
+          %{"email" => unique_person_email()},
+          &"https://x/#{&1}"
+        )
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+
+      view |> element("#give-mailbox-code-#{person.id}") |> render_click()
+      code = shown_code(view, "#mailbox-code")
+
+      assert {:ok, {:waiting, %{old_confirmed?: true}}} =
+               Accounts.confirm_email_change_with_code(
+                 scope,
+                 Accounts.email_change(scope).id,
+                 code
+               )
+
+      # A patch away from the page forgets it.
+      view |> render_patch(~p"/people?edit=#{person.id}")
+      refute has_element?(view, "#mailbox-code")
+    end
+
+    test "is no longer shown once the person is disabled, which ends it", c do
+      person = person_fixture()
+
+      {:ok, _person} =
+        Accounts.request_email_change(
+          Scope.for_person(person),
+          %{"email" => unique_person_email()},
+          &"https://x/#{&1}"
+        )
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+      view |> element("#give-mailbox-code-#{person.id}") |> render_click()
+      assert has_element?(view, "#mailbox-code")
+
+      view |> element("#disable-#{person.id}") |> render_click()
+
+      refute has_element?(view, "#mailbox-code")
+    end
+
+    test "is not offered without mail, nor to a person who has not joined", c do
+      invited = unconfirmed_person_fixture()
+      {view, _administrator} = administer(c.conn)
+      refute view |> edit(invited) |> has_element?("#give-mailbox-code-#{invited.id}")
+
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      person = person_fixture()
+      {view, _administrator} = administer(c.conn)
+      refute view |> edit(person) |> has_element?("#give-mailbox-code-#{person.id}")
+    end
+  end
+
+  describe "a person's second factors, after a lost phone" do
+    @describetag evidence: "D-257"
+
+    test "the list says who has a second factor, never which", c do
+      person = person_fixture()
+      _factor = Ehos.SecondFactorFixtures.second_factor_fixture(person)
+      without = person_fixture()
+
+      {view, _administrator} = administer(c.conn)
+
+      assert has_element?(view, "#people-#{person.id}-second-factor", "Yes")
+      assert has_element?(view, "#people-#{without.id}-second-factor", "No")
+    end
+
+    test "a people manager removes them, and EHOS ends the person's sessions", c do
+      person = person_fixture()
+      _factor = Ehos.SecondFactorFixtures.second_factor_fixture(person)
+      session = build_conn() |> log_in_person(person) |> get_session(:person_token)
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+
+      assert render_click(element(view, "#remove-second-factors-#{person.id}")) =~
+               "You reset the 2FA of #{person.email}"
+
+      refute Accounts.second_factor?(person)
+      refute Accounts.get_person_by_session_token(session)
+      refute has_element?(view, "#remove-second-factors-#{person.id}")
+    end
+
+    test "a people manager lets the person enter codes again, and the factors stay", c do
+      person = person_fixture()
+      _factor = Ehos.SecondFactorFixtures.second_factor_fixture(person)
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+
+      assert render_click(element(view, "#count-again-#{person.id}")) =~
+               "#{person.email} can enter codes again"
+
+      assert Accounts.second_factor?(person)
+    end
+
+    test "without mail, a people manager gives a code for a person with no factor, shown once",
+         c do
+      Hammox.stub(Ehos.Mailer.SettingsMock, :enabled?, fn -> false end)
+      person = person_fixture()
+
+      {view, _administrator} = administer(c.conn)
+      view = edit(view, person)
+
+      view |> element("#give-second-factor-code-#{person.id}") |> render_click()
+      assert shown_code(view, "#second-factor-code") =~ ~r/\A[A-Z2-9]{5}-[A-Z2-9]{5}\z/
+      refute has_element?(view, "#mailbox-code")
+
+      view |> render_patch(~p"/people?edit=#{person.id}")
+      refute has_element?(view, "#second-factor-code")
+    end
+
+    test "with mail, no code is offered, and the section is not on one's own page", c do
+      person = person_fixture()
+      {view, administrator} = administer(c.conn)
+
+      refute view |> edit(person) |> has_element?("#give-second-factor-code-#{person.id}")
+      view |> render_patch(~p"/people?edit=#{administrator.id}")
+      refute has_element?(view, "#second-factor")
+    end
+  end
+
   describe "disabling" do
     test "ends the person's sessions and shows them as disabled", %{conn: conn} do
       {view, _administrator} = administer(conn)
       person = person_fixture()
-      session = Accounts.generate_person_session_token(person)
-      # The topic EhosWeb.PersonAuth puts in the session, on which open pages are disconnected.
-      EhosWeb.Endpoint.subscribe("people_sessions:#{Base.url_encode64(session)}")
+      session = Ehos.AccountsFixtures.person_session_token(person)
+      # The topic EhosWeb.PersonAuth puts in the session, on which open pages are disconnected:
+      # the session's sign-in's (#2819).
+      EhosWeb.Endpoint.subscribe(
+        "people_sessions:sign_in:#{Accounts.session_sign_in_sid(session)}"
+      )
+
       view |> render_hook("disable", %{"id" => person.id})
 
       assert has_element?(view, "#people-#{person.id}", "disabled")

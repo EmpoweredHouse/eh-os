@@ -10,8 +10,9 @@ defmodule Ehos.TemplateEntries do
     whole platform sets and removes one; `ehos.environment.manage`, which manages the rest of a
     template, is not enough. A platform role (`ehos.…`) is refused, and so is any principal that is
     not an enabled person. A template holds at most 200 role entries for one application.
-  - **A standing people agreement** says that the application may read the people directory in an
-    environment made from the template. A person who holds `ehos.people.manage` at the whole
+  - **A standing people agreement** says how far the application may read the people directory in an
+    environment made from the template, in the two parts of a people agreement
+    (`Ehos.People.Parts`). A person who holds `ehos.people.manage` at the whole
     platform sets and withdraws it, as a people agreement is given.
 
   - **A service entry** (D-188) names a utility service an application's ephemeral environments
@@ -59,6 +60,7 @@ defmodule Ehos.TemplateEntries do
     TemplateServiceEntry
   }
 
+  alias Ehos.People.Parts
   alias Ehos.Principals
   alias Ehos.Repo
   alias Ehos.RoleBindings
@@ -81,6 +83,7 @@ defmodule Ehos.TemplateEntries do
           | :already_set
           | :too_many_entries
           | :not_a_person
+          | :invalid
 
   @typedoc "A role entry as it is listed: the entry, its person's address, and who set it."
   @type listed :: %{entry: TemplateRoleEntry.t(), person: String.t(), set_by: String.t() | nil}
@@ -494,28 +497,47 @@ defmodule Ehos.TemplateEntries do
 
   @doc """
   Sets `template`'s standing people agreement for `application`, as a decision of `scope`, who
-  needs `ehos.people.manage` at the whole platform. One already set is set again without a change,
-  and recorded, as D-81's agreement is.
+  needs `ehos.people.manage` at the whole platform. `named` holds its parts, as
+  `Ehos.People.Parts.named/1` reads them. Setting them again changes both, and makes `scope` who
+  set it. Nothing asks on a template, so nothing bounds them: each environment is held to what its
+  deployment asks.
+
+  A request that names no part, as an `ehosctl` older than the parts sends it, leaves one already
+  set as it is, and sets a new one for the whole company with no check. Anything that is not the
+  two parts is refused as `:invalid`. Each is recorded.
   """
-  @spec agree_people(Scope.t() | nil, String.t(), String.t()) ::
+  @spec agree_people(Scope.t() | nil, String.t(), String.t(), map()) ::
           {:ok, agreement()} | {:error, refusal()}
-  def agree_people(scope, application, template) do
+  def agree_people(scope, application, template, named \\ %{}) do
     action = "environment_template.agree_people"
     given = given(%{"application" => application, "template" => template})
+    named = Parts.named(named)
+
+    # What a refusal records: the parts asked for, when they are parts.
+    asked = Parts.details(named)
 
     with {:ok, app, template} <- found(scope, application, template, @people, action, given),
-         entry = [capability: @people, scope: {:application, app.id}, details: given],
+         entry = [
+           capability: @people,
+           scope: {:application, app.id},
+           details: Map.merge(given, asked)
+         ],
          :ok <- may_decide(scope, @people, :platform, action, entry) do
-      decide(scope, action, entry, fn -> agree_decided(scope, app, template) end)
+      decide(scope, action, entry, fn -> agree_decided(scope, app, template, named) end)
     end
   end
 
-  defp agree_decided(scope, app, template) do
+  defp agree_decided(scope, app, template, named) do
     with {:ok, setter} <- allowed(scope, @people, :platform),
+         {:ok, parts} <- named,
          {:ok, locked} <- lock_template(template) do
-      {:ok, locked |> agreed(app, setter) |> labelled(), details: details(app, locked)}
+      agreement = agreed(agreement(locked, app), locked, app, setter, parts)
+      {:ok, labelled(agreement), details: agreement_details(app, locked, agreement)}
     end
   end
+
+  defp agreement_details(app, template, agreement),
+    do: Map.merge(details(app, template), Parts.details(Parts.of(agreement)))
 
   @doc """
   Withdraws `template`'s standing people agreement for `application`, as a decision of `scope`, who
@@ -540,7 +562,8 @@ defmodule Ehos.TemplateEntries do
     with {:ok, _setter} <- allowed(scope, @people, :platform),
          {:ok, locked} <- lock_template(template),
          %TemplatePeopleAgreement{} = agreement <- agreement(locked, app) || {:error, :not_found} do
-      {:ok, agreement |> Repo.delete!() |> labelled(), details: details(app, locked)}
+      {:ok, agreement |> Repo.delete!() |> labelled(),
+       details: agreement_details(app, locked, agreement)}
     end
   end
 
@@ -666,18 +689,30 @@ defmodule Ehos.TemplateEntries do
     end
   end
 
-  defp agreed(template, app, setter) do
-    case agreement(template, app) do
-      nil ->
-        Repo.insert!(%TemplatePeopleAgreement{
-          template_id: template.id,
-          application_id: app.id,
-          agreed_by_id: setter.id
-        })
+  # The agreement after the decision, from the one that stood, under the template's lock.
+  defp agreed(%TemplatePeopleAgreement{} = standing, _template, _app, _setter, nil), do: standing
 
-      agreement ->
-        agreement
-    end
+  defp agreed(%TemplatePeopleAgreement{} = standing, _template, _app, setter, %Parts{} = parts) do
+    standing
+    |> Ecto.Changeset.change(
+      list: parts.list,
+      checks_capabilities: parts.checks_capabilities,
+      agreed_by_id: setter.id,
+      inserted_at: DateTime.utc_now(:second)
+    )
+    |> Repo.update!()
+  end
+
+  defp agreed(nil, template, app, setter, parts) do
+    parts = parts || Parts.company()
+
+    Repo.insert!(%TemplatePeopleAgreement{
+      template_id: template.id,
+      application_id: app.id,
+      agreed_by_id: setter.id,
+      list: parts.list,
+      checks_capabilities: parts.checks_capabilities
+    })
   end
 
   # The application and the template, looked up by name. A name that is none is told only to

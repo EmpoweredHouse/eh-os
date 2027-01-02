@@ -4,7 +4,7 @@
 
 **Maturity:** [Built](../../evidence/stage-9.md) ([what it means](../glossary.md#how-real-a-part-is))
 
-**Records:** [D-03](../../ADR.md#d-03), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md)
+**Records:** [D-03](../../ADR.md#d-03), [D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md), [D-73](../../adr/0073-a-capability-names-a-command-a-query-or-a-recording.md), [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md)
 
 **Known gaps:** [G-14](../../ADR.md#g-14)
 
@@ -34,8 +34,13 @@ version in force grants it ([how an event crosses a boundary](event-delivery.md)
   person holds a role there, over HTTP to its public address ([D-64](../../adr/0064-people-sign-in-to-applications-through-ehos-with-oidc.md), [D-68](../../adr/0068-a-workload-that-serves-pages-is-given-a-jwk-and-the-other-applications-addresses-and-signs-out-to-its-root.md)). The other
   application decides as it decides any call
   ([how a command runs](../application/how-a-command-runs.md)).
-- **Nothing as an application.** No application holds a credential of its own for another; its own key reaches
+- **Nothing as an application, where the other has a contract.** No application holds a credential of its own for another; its own key reaches
   only EHOS's API.
+- **A request to a utility service, with no credential.** The service has no contract, so the
+  request is none of the four kinds, and no engine decides or records it. A network rule admits
+  only the applications whose service agreement holds
+  (`test/cluster/utility_service_test.exs`, [D-175](../../adr/0175-a-utility-service-is-an-application-with-no-contract-deployed-to-environments-as-any-other-and-another-application-reaches-it-only-once-the-service-s-side-agrees.md),
+  [the network](../operation/operator-and-cluster-objects.md#the-network)).
 - **Integration events.** An application publishes an event through its bus proxy, and EHOS
   delivers it to each application in that environment granted its subscription
   ([how an event crosses a boundary](event-delivery.md)).
@@ -48,7 +53,8 @@ version in force grants it ([how an event crosses a boundary](event-delivery.md)
 - **What runs across applications is correlated, not merged.** Each event carries a correlation that
   a later view could follow across applications; how EHOS would assemble it without any
   application's data crossing to it is open
-  ([G-14](../../ADR.md#g-14)).
+  ([G-14](../../ADR.md#g-14)). A call from one application to another starts a new correlation
+  unless the caller sends one.
 
 ## Where what runs falls short
 

@@ -334,7 +334,7 @@ defmodule Ehos.Operator.DeploymentController.Bus do
   defp refused({:error, _reason, message}, _workload, refusal),
     do:
       {:error, @too_many,
-       refusal <> " The bus proxy of the version in force is not renewed: " <> message}
+       refusal <> " The bus proxy of the version that runs now is not renewed: " <> message}
 
   defp proxy_outcome(:ok), do: {:ok, :ok}
 

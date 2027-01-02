@@ -58,7 +58,8 @@ on purpose by someone who may approve both sides ([D-132](../../adr/0132-a-promo
   another. Of published events it keeps the names each side declares it publishes under and
   subscribes to, in the graph documents each deployment carries, which the [landscape](landscape.md)
   draws, and the subscriptions each version's manifest holds as authority ([D-123](../../adr/0123-ehos-takes-each-application-s-domain-graph-documents-with-its-deployment-and-joins-them-into-a-landscape-when-someone-reads-it.md)):
-  names, not the fields a reader uses ([how an event crosses a boundary](event-delivery.md)).
+  names, not fields. The manifest also holds the fields of each publication, but
+  EHOS does not know which of them a reader uses ([how an event crosses a boundary](event-delivery.md)).
 - **Versions that mean something.** A published event carries its version in its name, and two
   versions can be published side by side. Under [D-132](../../adr/0132-a-promotion-is-refused-when-it-would-stop-publishing-a-name-another-application-in-that-environment-subscribes-to-read-from-the-graph-documents-its-deployments-carry.md) a promotion that stops
   publishing a version still subscribed to is refused, so a version may stop once nobody declares

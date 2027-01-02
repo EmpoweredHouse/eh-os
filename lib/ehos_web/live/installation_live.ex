@@ -49,6 +49,20 @@ defmodule EhosWeb.InstallationLive do
       </.docs_link>
     </p>
 
+    <%!-- D-270 (#3070): a link alone, for everyone, since the governance plane does not ask GitHub. --%>
+    <p id="installation-releases" class="text-sm text-fg-secondary" phx-no-format>
+      This page does not say if a newer EHOS exists. To see if a release is newer than {@ehos.version},
+      open the
+      <a
+        id="installation-releases-link"
+        href={EhosWeb.Docs.releases_url()}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="underline"
+      >list of EHOS releases</a>
+      on GitHub.
+    </p>
+
     <div id="installation-panels" class="grid gap-3 sm:grid-cols-3">
       <div class="rounded-lg border border-line-faint bg-surface-1 px-4 py-3">
         <p class="text-[12.5px] text-fg-tertiary">Nodes</p>

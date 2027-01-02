@@ -70,7 +70,8 @@ defmodule Ehos.SignIn.Token do
   alias Attesto.IDToken
   alias Attesto.RefreshToken
   alias Attesto.Secret
-  alias Ehos.Accounts.{Person, Scope}
+  alias Ehos.Accounts
+  alias Ehos.Accounts.{Factors, Person, Scope}
   alias Ehos.Audit
   alias Ehos.Authority
   alias Ehos.Clock
@@ -97,11 +98,22 @@ defmodule Ehos.SignIn.Token do
   @max_jti_bytes 255
   # How long past its expiry a used assertion is kept: more than replicas' clocks disagree by.
   @assertion_kept_after_expiry_seconds 60
+  # D-257 (#2952): why a sign-in without a second factor gets no credential while one is required.
+  @second_factor_required "2FA is required; set it up in the console, then sign in again"
 
-  @typedoc "A response of the token endpoint: its body, or its HTTP status and OAuth error."
+  @typedoc """
+  A response of the token endpoint: its body, its HTTP status and OAuth error, or, past a limit of
+  a caller EHOS knows, why and how long until the limit's window ends.
+  """
   @type response ::
           {:ok, map()}
-          | {:error, 400 | 401 | 429, error :: String.t(), description :: String.t()}
+          | {:error, 400 | 401, error :: String.t(), description :: String.t()}
+          | {:slow_down, description :: String.t(), retry_after_ms :: non_neg_integer()}
+
+  @typedoc "A response of the revocation endpoint: whether it ended a sign-in, or its error."
+  @type revocation ::
+          {:ok, :ended | :nothing}
+          | {:error, 400 | 401, error :: String.t(), description :: String.t()}
 
   @doc "The token endpoint's path, under the issuer."
   @spec path() :: String.t()
@@ -168,7 +180,7 @@ defmodule Ehos.SignIn.Token do
   defp within_rate(bucket, factor) do
     case Ehos.RateLimit.current().hit(bucket, @token_window_ms, @token_limit * factor, 1) do
       {:allow, _count} -> :ok
-      {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
+      {:deny, retry_after_ms} -> {:slow_down, "too many token requests", retry_after_ms}
     end
   end
 
@@ -199,7 +211,7 @@ defmodule Ehos.SignIn.Token do
            1
          ) do
       {:allow, _count} -> :ok
-      {:deny, _retry_after_ms} -> {:error, 429, "slow_down", "too many token requests"}
+      {:deny, retry_after_ms} -> {:slow_down, "too many token requests", retry_after_ms}
     end
   end
 
@@ -345,16 +357,15 @@ defmodule Ehos.SignIn.Token do
   client proves itself with a key (D-219). Only these clients may ask, and only their own refresh
   tokens are revoked:
   the whole family of the one presented, recorded as `sign_in.revoke`. Anything else presented, an
-  unknown token, one already revoked or a credential, is answered as served and changes nothing
-  (RFC 7009 §2.2), so the answer says nothing of what a token was.
+  unknown token, one already revoked or a credential, changes nothing, and is `{:ok, :nothing}`: the
+  endpoint answers it as served (RFC 7009 §2.2), and counts it against its caller's address (D-262).
   """
-  @spec revoke(map()) :: response()
+  @spec revoke(map()) :: revocation()
   def revoke(params) when is_map(params) do
     with {:ok, %Client{kind: kind} = client} when kind in [:terminal, :assistant] <-
            revoking(params),
          token when is_binary(token) <- params["token"] do
-      :ok = revoke_terminal(client, token)
-      {:ok, %{}}
+      {:ok, revoke_terminal(client, token)}
     else
       {:ok, %Client{}} ->
         {:error, 400, "unauthorized_client",
@@ -413,9 +424,9 @@ defmodule Ehos.SignIn.Token do
           {:ok, :ok}
         end)
 
-      :ok
+      :ended
     else
-      _nothing_to_revoke -> :ok
+      _nothing_to_revoke -> :nothing
     end
   end
 
@@ -560,6 +571,7 @@ defmodule Ehos.SignIn.Token do
       case exchange_stopped(client, grant, person) ||
              Enum.find(audiences, &capable?(client, person, &1)) do
         :ended -> {:error, :session_ended}
+        :second_factor_required -> {:error, :second_factor_required}
         :terminal_signed_out -> {:error, :terminal_signed_out}
         :without_console -> {:error, :without_console}
         %DateTime{} -> {:error, {:disabled, List.first(audiences)}}
@@ -573,7 +585,15 @@ defmodule Ehos.SignIn.Token do
   defp exchange_stopped(client, grant, person) do
     session_ended(grant.claims["sid"]) || person.disabled_at ||
       terminal_signed_out(client, grant, person) ||
-      (without_console?(client, person) && :without_console)
+      (without_console?(client, person) && :without_console) ||
+      (second_factor_required?(grant.claims, person) && :second_factor_required)
+  end
+
+  # D-257 (#2952): while a second factor is required of the person, a sign-in that gave none gets
+  # no credential: neither at the exchange of its code, made before the day, nor at a renewal.
+  defp second_factor_required?(claims, person) do
+    claims |> Map.get("factors") |> Factors.from_claims() |> Factors.count() == 1 and
+      Accounts.second_factor_required_now?(person)
   end
 
   defp issue_tokens(client, code, grant, person, audience) do
@@ -594,7 +614,11 @@ defmodule Ehos.SignIn.Token do
           resource: grant.resource,
           auth_time: auth_time,
           # D-215: an assistant's environment, by id, beside the address it was consented for.
-          claims: grant.claims |> Map.take(["granted", "sid", "environment"]) |> keyed(client)
+          # D-257: how the person signed in, which every renewal copies.
+          claims:
+            grant.claims
+            |> Map.take(["granted", "sid", "environment", "factors"])
+            |> keyed(client)
         },
         ttl: refresh_ttl(client, auth_time),
         now: Clock.unix_now()
@@ -609,6 +633,9 @@ defmodule Ehos.SignIn.Token do
 
   defp exchanged({:error, :session_ended}, _client, _person, _resource),
     do: invalid_grant("the session signed out")
+
+  defp exchanged({:error, :second_factor_required}, _client, _person, _resource),
+    do: invalid_grant(@second_factor_required)
 
   defp exchanged({:error, :terminal_signed_out}, %Client{kind: :assistant}, _person, _resource),
     do: invalid_grant("the person's sign-ins from their computer were ended; sign in again")
@@ -751,6 +778,9 @@ defmodule Ehos.SignIn.Token do
       cond do
         SignIn.session_ended?(record.data.claims["sid"]) ->
           {:ok, {:error, "the session signed out"}}
+
+        second_factor_required?(record.data.claims, person) ->
+          {:ok, {:error, @second_factor_required}}
 
         person.disabled_at ->
           {:error, :disabled}

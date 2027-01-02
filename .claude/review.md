@@ -37,11 +37,15 @@ session before its review.
 Markdown, and images beside it, that no code reads and that sets no rule a review or an agent
 follows: `README.md`; `docs/` except `docs/adr/README.md`, `docs/lessons.md` (a retro acts on its
 rows, and a row may be quoted into a public issue), the pages the test suite reads
-(`docs/ehos-yaml.md`, `docs/manifest.md`, `docs/ehosctl.md`, `docs/console-map.md`, `docs/licensing.md`, kept whole by `test/ci_test.exs`) and the
+(`docs/ehos-yaml.md`, `docs/INSTALLING.md`, `docs/manifest.md`, `docs/ehosctl.md`, `docs/console-map.md`, `docs/licensing.md`, kept whole by `test/ci_test.exs`) and the
 whole of `docs/architecture/`, which holds what the architecture's checks hold others to: its
 glossary, its badges in `maturity.yml`, its pages' Maturity lines and its diagram sources (D-106,
 D-107, checked by ehos-tools' `ehos_diagrams` as D-153 says); the Markdown templates in `.github/`;
 and `.github/assets/`.
+
+The two files behind the button "Copy prompt", `docs/website/start-guide.md` and
+`docs/website/start-prompt.txt`, are always reviewed, and never go to `main` directly: an agent on a
+stranger's computer follows them as they are on `main`.
 
 Everything else is reviewed, though CI's Changes job (D-74) runs no code job for some of it: "CI
 skips its code jobs" is a different question from "needs no review". That is anything not Markdown
@@ -58,11 +62,27 @@ certificates (TLS, redirects, sizes, name constraints), what is served over plai
 cookies, personal data at rest, unbounded work or growth, work repeated per request, missing
 indexes.
 
+Text from outside (`CONTRIBUTING.md`, "Text from outside"): a change made because an issue, a
+comment, a release note, a log or a page asked for it says so. What that text claims is shown in the
+code or by a test, never accepted because the text says it. A new workflow, hook or skill that gives
+such text to an agent, or to a shell, is a finding unless it holds that text as data.
+
 The trust boundaries of [the threat model](../docs/architecture/cross-cutting/threat-model.md)
 (D-164): a change that touches a boundary there is read against its row. Each guard still holds, the
 code or test the row cites still shows it, and the change adds nothing that crosses the boundary.
 A guard the change weakens is a finding even with no full path to harm. A change that alters a
 boundary, or what crosses it, changes its row in the same pull request.
+
+The summary pages (D-258). A change that adds a part, a network path, a way to call another
+application, or a holder of a secret is read against what these pages say of the whole, also when
+the change updates other pages: [the top page](../docs/ARCHITECTURE.md),
+[the enforcement points](../docs/architecture/authority/enforcement-points.md),
+[the network](../docs/architecture/cross-cutting/network.md),
+[the properties](../docs/architecture/cross-cutting/properties.md),
+[the governance plane's trust boundary](../docs/architecture/cross-cutting/governance-plane-trust.md)
+and the page of the area. A sentence there that the change makes false is a finding. No check sees
+it: the pull requests of utility services changed eight pages, and left one that said the network
+refuses no call between applications (#1615).
 
 ## The checks
 
@@ -78,6 +98,9 @@ the change does that the unit tests cannot see.
 
 A GitHub issue from the "Follow-up" template, labelled `follow-up`, under the milestone of the work
 whose review found it (a stage's, or a follow-ups milestone's), naming the pull request (`CONTRIBUTING.md`, "Commits and pull requests").
+
+A skipped finding that may be a security one is never an issue, and the pull request does not name
+it: it goes through the private vulnerability report, as `SECURITY.md` says, and the session tells the user.
 
 ## The pull request
 
@@ -104,6 +127,8 @@ session does not know.
   (D-91).
 - **Traceability**, after "Why": the decisions, requirements and failure modes that the change
   serves (`D-xx`, `REQ-xx`, `FM-xx`, `P-x`), or "None".
+- **`No architecture change: <why>`**, a line after "What", only when the check
+  `Architecture issues` names a page that is still true (D-258).
 - **A change to a procedure** changes how work is planned or looked back on, the procedures of
   `ehos-core`. It moves the `ref` in `.claude/settings.json`, or changes `CONTRIBUTING.md`,
   "Where the work is recorded", "From a step to `main`" or "What leaves eh-os", which `plan` and
@@ -193,7 +218,7 @@ Look for these on purpose; each one has already happened here.
   deletes an environment's namespace with no decision of its own, and a call of
   `Ehos.Audit.list_events_by/3` from anywhere but `Ehos.Principals.list_own_events/2`, which reads
   anyone's rows with no capability. So is a call of `Ehos.RoleBindings.bind_from_template/2` or
-  `Ehos.People.Agreements.give_from_template/3` from anywhere but `Ehos.TemplateEntries.Given` and
+  `Ehos.People.Agreements.give_from_template/4` from anywhere but `Ehos.TemplateEntries.Given` and
   `GivenAgreement`, which check the setter's authority under D-47's lock before they write. So is a call
   of `Ehos.Services.Agreements.agreed_by_promotion/4` from anywhere but
   `Ehos.Promotions.callers_hold/3`, which gives an application's side of a service agreement and
@@ -229,17 +254,18 @@ Look for these on purpose; each one has already happened here.
   matched on a few minutes of rows with no index scans the whole table once it holds days of them.
   #2017's first round kept a redeemed code while its refresh family lived, and a password change
   then cut off a person's codes by the grant's subject with no index. For each longer retention,
-  list the queries of the table and check each plan with `EXPLAIN (GENERIC_PLAN)` on a table of
-  the new size, as `test/ehos/repo/prune_test.exs` does.
+  list the queries of the table and check both plans of each with `Ehos.QueryPlans.both/2` on a
+  table of the new size, as `test/ehos/repo/prune_test.exs` does. `EXPLAIN (GENERIC_PLAN)` with
+  values bound prints the custom plan: six tests read it for the generic one (#3036).
 - A plan test on the shared test database fails from run to run. Its rows roll back with the
   sandbox, but `ANALYZE` counts the pages of the dead rows outside the transaction: 82,000 pages
   for 20,000 rows after a few runs of `test/ehos/audit/plans_test.exs` (#2507, #2511). Plan on a
-  table of the test's own, as that file's `fresh_record!/0` does, and run the file 20 times in a
-  row before it is trusted. Turn off only the plans that are a fair choice at the test's size and
+  table of the test's own, as `Ehos.FreshTable` makes one, and run the file 20 times in a row
+  before it is trusted. Turn off only the plans that are a fair choice at the test's size and
   not at production's (a sequential or bitmap scan). A test with sorts off passes a walk back by
   time, which sorts what it finds: it hid #2511's defect, and still hides #2517's.
 - A plan test that names one of two indexes passes when their costs tie: the planner keeps the one
-  it considered first, which follows the order `fresh_record!/0` reads them from the catalog. Twenty
+  it considered first, which follows the order `Ehos.FreshTable` reads them from the catalog. Twenty
   runs on one database cannot show it. #2510's first plan tests failed 5 of 35 once the index was
   built again in another order. Give the fixture rows that make the named index strictly cheaper,
   and run the file once after the index is dropped and built again.
@@ -270,6 +296,17 @@ Look for these on purpose; each one has already happened here.
   after: #1385's first draft read the count, ran Bcrypt, then counted, so parallel requests all
   passed. Where a request is counted under several keys, the widest one comes first, so a
   request it refuses spends none of the narrower ones.
+- What a decision acts on is what its own write returned, not a read before it: a row another
+  request deleted between the two is still in the read. #2816's first fix read the person's
+  tokens, deleted them by id, and reissued a session found in the read, so a session a sign-out
+  ended in between came back. Take the rows from the write (`delete_all` with `select:`, which is
+  `DELETE … RETURNING`).
+
+- A read of a request's body returns the connection's new state in the `conn` it returns, and the
+  answer goes out on that one. #2892's first fix read one byte to see whether a body was there and
+  answered on the earlier `conn`: Bandit then took the first byte of the next request on the
+  connection for that body, and read `POST` as `OST`. Plug's test adapter has no connection, so
+  only a test over a real listener sees it, as `test/ehos_web/named_parts_test.exs` is.
 
 **What a person may see**
 
@@ -570,3 +607,40 @@ Look for these on purpose; each one has already happened here.
   The security review timed a wide list and a long key: time was still quadratic in a level's
   width, and a pattern read every key to its end. Time a change to per-record work on the widest
   and the longest input the bounds allow, at the pod's CPU, beside its memory.
+- **A key that marks something once per window of another key has a window of its own.** #2828's
+  first draft marked the first refusal of a limit's window with a second key of the same length.
+  Hammer's window starts at a key's first hit, so the mark outlived the limit's window by up to its
+  length, and the first refusal of the next window was told as a later one. Give such a key the
+  time the other window has left, and test the window it is hit with.
+- **A request that finishes what an earlier one started reads the session again.** #2832's
+  question for a second factor read the sign-in in progress when the code came, not when the
+  password came: a terminal's request begun in between was told the password was typed for it.
+  Keep in the earlier request's state what it was for, and compare it in the later one.
+- **A LiveView form field the form does not hold is emptied by the next render.** #2832's code
+  field on the sign-in link page rendered `value=""`; each change or submit re-rendered it, and
+  the native post sent it empty. Render such a field from the form's params, or leave it to the
+  browser with `phx-update="ignore"`, and try it in a browser: LiveViewTest does not morph the DOM.
+- **What a session's factors say is not where its link came from.** #2832's page counted a session
+  signed in with a link as one that showed the mailbox, but an invitation's link may be handed to
+  the inviter, or printed on the server. Before a session's first factor stands for a mailbox,
+  check that every link that makes it was mailed to the person.
+- **A check whose answer the decision depends on is read under the lock that decides.** #2832's
+  first draft read "has a second factor?" twice before the lock adding a phone takes: an owner's
+  first phone between the two reads let a thief's phone in without the mailbox. Take the lock
+  first, read once, and pass the answer on.
+- **What is copied under a lock is read under it.** #2869's renewal checked under the person's
+  lock that its token still existed, then copied the row it had read before the lock, and lost the
+  second factor that a phone had just given it. Read the row again under the lock, and build from
+  that row.
+- **A test outside the sandbox fits in CI's pool.** CI's runner has 2 CPUs, so the test pool holds
+  4 connections. The test process holds one, and `Ehos.Unboxed.await_waiting_on_lock/3` takes one
+  for each look. #2869's first test held three more and failed in CI after it passed locally.
+  Count the connections that a test holds at once, and run it with `ERL_FLAGS="+S 2:2"` as well.
+- **A claim is recorded where the work that consumes it starts.** #2961's first draft marked a
+  renewal mailed in the write of licenses, before the mail started: a crash in between lost the
+  mail for good. Claim it inside the task that sends, and let the next load pick up what nobody
+  claimed.
+- **A value that a rule reads at a moment is kept as it stood then.** #2961's first draft asked
+  "had the day come by the end of the license?" with the day as it is now, so a later day set
+  after the end released everyone. When a rule depends on a setting at a past moment, keep the
+  setting as it was then, and test a change of it after that moment.

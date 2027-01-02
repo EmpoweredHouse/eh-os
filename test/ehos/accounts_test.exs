@@ -4,7 +4,7 @@ defmodule Ehos.AccountsTest do
   alias Ehos.Accounts
 
   import Ehos.AccountsFixtures
-  alias Ehos.Accounts.{Person, PersonToken, Scope}
+  alias Ehos.Accounts.{Factors, Person, PersonToken, Scope}
   alias Ehos.People
 
   describe "get_person_by_email/1" do
@@ -122,74 +122,6 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "request_email_change/3" do
-    setup do
-      %{person: person_fixture()}
-    end
-
-    test "mails the new address a link from the current one", %{person: person} do
-      email = unique_person_email()
-
-      {:ok, _person} =
-        Accounts.request_email_change(Scope.for_person(person), %{email: email}, &tokened/1)
-
-      assert person_token = Repo.get_by(PersonToken, token: :crypto.hash(:sha256, sent_token()))
-      assert person_token.person_id == person.id
-      assert person_token.sent_to == email
-      assert person_token.context == "change:#{person.email}"
-    end
-  end
-
-  describe "update_person_email/2" do
-    setup do
-      person = unconfirmed_person_fixture()
-      email = unique_person_email()
-
-      {token, _hashed} = generate_email_change_token(person, email)
-
-      %{person: person, token: token, email: email}
-    end
-
-    test "updates the email with a valid token", %{person: person, token: token, email: email} do
-      assert {:ok, %{email: ^email}} =
-               Accounts.update_person_email(Scope.for_person(person), token)
-
-      changed_person = Repo.get!(Person, person.id)
-      assert changed_person.email != person.email
-      assert changed_person.email == email
-      refute Repo.get_by(PersonToken, person_id: person.id)
-    end
-
-    test "does not update email with invalid token", %{person: person} do
-      assert Accounts.update_person_email(Scope.for_person(person), "oops") ==
-               {:error, :invalid_link}
-
-      assert Repo.get!(Person, person.id).email == person.email
-      assert Repo.get_by(PersonToken, person_id: person.id)
-    end
-
-    test "does not update email if person email changed", %{person: person, token: token} do
-      assert Accounts.update_person_email(
-               Scope.for_person(%{person | email: "current@example.com"}),
-               token
-             ) ==
-               {:error, :invalid_link}
-
-      assert Repo.get!(Person, person.id).email == person.email
-      assert Repo.get_by(PersonToken, person_id: person.id)
-    end
-
-    test "does not update email if token expired", %{person: person, token: token} do
-      {1, nil} = Repo.update_all(PersonToken, set: [inserted_at: ~N[2020-01-01 00:00:00]])
-
-      assert Accounts.update_person_email(Scope.for_person(person), token) ==
-               {:error, :invalid_link}
-
-      assert Repo.get!(Person, person.id).email == person.email
-      assert Repo.get_by(PersonToken, person_id: person.id)
-    end
-  end
-
   describe "change_person_password/3" do
     test "gives a form for the person" do
       assert %Ecto.Changeset{} = changeset = Accounts.change_person_password(%Person{})
@@ -251,7 +183,7 @@ defmodule Ehos.AccountsTest do
     end
 
     test "deletes all tokens for the given person", %{person: person} do
-      _ = Accounts.generate_person_session_token(person)
+      _ = Ehos.AccountsFixtures.person_session_token(person)
 
       {:ok, {_, _}} =
         Accounts.update_person_password(Scope.for_person(person), %{
@@ -262,13 +194,13 @@ defmodule Ehos.AccountsTest do
     end
   end
 
-  describe "generate_person_session_token/1" do
+  describe "a session's sign-in" do
     setup do
       %{person: person_fixture()}
     end
 
     test "generates a token", %{person: person} do
-      token = Accounts.generate_person_session_token(person)
+      token = Ehos.AccountsFixtures.person_session_token(person)
       assert person_token = Repo.get_by(PersonToken, token: token)
       assert person_token.context == "session"
       assert person_token.authenticated_at != nil
@@ -283,12 +215,13 @@ defmodule Ehos.AccountsTest do
       end
     end
 
-    test "duplicates the authenticated_at of given person in new token", %{person: person} do
-      person = %{person | authenticated_at: DateTime.add(DateTime.utc_now(:second), -3600)}
-      token = Accounts.generate_person_session_token(person)
-      assert person_token = Repo.get_by(PersonToken, token: token)
-      assert person_token.authenticated_at == person.authenticated_at
-      assert DateTime.compare(person_token.inserted_at, person.authenticated_at) == :gt
+    @tag evidence: "D-257"
+    test "records the first factor and no second", %{person: person} do
+      token = Ehos.AccountsFixtures.person_session_token(person, :mailbox)
+
+      assert {%{factors: factors}, _inserted_at} = Accounts.get_person_by_session_token(token)
+      assert factors == %Factors{first: :mailbox, second: nil, second_at: nil}
+      assert Factors.count(factors) == 1
     end
 
     # #1248: a session's time and its age are both EHOS's clock's.
@@ -296,16 +229,132 @@ defmodule Ehos.AccountsTest do
       now = DateTime.add(DateTime.utc_now(:second), 60)
       mock_now(now)
 
-      token = Accounts.generate_person_session_token(person)
+      token = Ehos.AccountsFixtures.person_session_token(person)
       person_token = Repo.get_by(PersonToken, token: token)
       assert {person_token.authenticated_at, person_token.inserted_at} == {now, now}
+    end
+
+    @tag evidence: "D-257"
+    test "a reissue keeps the time of the sign-in, its factors and its sign-ins through EHOS",
+         %{person: person} do
+      signed_in = DateTime.add(DateTime.utc_now(:second), -8, :day)
+      mock_now(signed_in)
+      token = Ehos.AccountsFixtures.person_session_token(person, :mailbox)
+      now = DateTime.add(signed_in, 8, :day)
+      mock_now(now)
+
+      assert {:ok, reissued} = Accounts.reissue_person_session_token(token)
+
+      old = Repo.get_by!(PersonToken, token: token)
+      new = Repo.get_by!(PersonToken, token: reissued)
+
+      assert {new.authenticated_at, new.inserted_at, new.sign_in_sid, PersonToken.factors(new)} ==
+               {signed_in, now, old.sign_in_sid, %Factors{first: :mailbox}}
+    end
+
+    @tag evidence: "D-257"
+    test "a session that ended is not reissued", %{person: person} do
+      signed_in = DateTime.add(DateTime.utc_now(:second), -15, :day)
+      mock_now(signed_in)
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      mock_now(DateTime.add(signed_in, 15, :day))
+
+      assert Accounts.reissue_person_session_token(token) == :error
+      assert Accounts.reissue_person_session_token("not a session") == :error
+    end
+
+    test "a session whose sign-in a sign-out ended is not reissued, though its token is still there",
+         %{person: person} do
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      # A sign-out ends the sign-in first and deletes its tokens after: a reissue in between.
+      :ok = Ehos.SignInSessions.end_sessions([Accounts.session_sign_in_sid(token)])
+
+      assert Accounts.reissue_person_session_token(token) == :error
+      assert Repo.aggregate(PersonToken, :count) == 1
+    end
+
+    test "a session that names no sign-in is not reissued", %{person: person} do
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      {1, nil} = Repo.update_all(PersonToken, set: [sign_in_sid: nil])
+
+      assert Accounts.reissue_person_session_token(token) == :error
+      assert {%Ehos.Accounts.Person{}, _inserted_at} = Accounts.get_person_by_session_token(token)
+    end
+
+    @tag evidence: "D-257"
+    test "a session from before EHOS recorded factors counts as one factor", %{person: person} do
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      {1, nil} = Repo.update_all(PersonToken, set: [first_factor: nil])
+
+      assert {%{factors: factors}, _inserted_at} = Accounts.get_person_by_session_token(token)
+      assert factors == Factors.before_recorded()
+      assert Factors.count(factors) == 1
+    end
+  end
+
+  describe "how long a console session lasts" do
+    setup do
+      %{person: person_fixture()}
+    end
+
+    @tag evidence: "D-257"
+    test "14 days from the sign-in, whatever its reissues", %{person: person} do
+      signed_in = DateTime.add(DateTime.utc_now(:second), -30, :day)
+      mock_now(signed_in)
+      token = Ehos.AccountsFixtures.person_session_token(person)
+
+      mock_now(DateTime.add(signed_in, 8, :day))
+      {:ok, reissued} = Accounts.reissue_person_session_token(token)
+      ends_at = DateTime.add(signed_in, 14, :day)
+      assert Accounts.session_ends_at(reissued) == ends_at
+
+      mock_now(DateTime.add(ends_at, -1))
+      assert {%{id: id}, _inserted_at} = Accounts.get_person_by_session_token(reissued)
+      assert id == person.id
+
+      mock_now(ends_at)
+      assert Accounts.get_person_by_session_token(reissued) == nil
+      assert Accounts.session_ends_at(reissued) == nil
+    end
+
+    @tag evidence: "D-257"
+    test "as long as a sign-in to an application where the installation lets that last longer",
+         %{person: person} do
+      thirty_days = 30 * 24 * 60 * 60
+
+      Hammox.stub(Ehos.SignIn.SettingsMock, :workload_limits, fn ->
+        %{absolute: thirty_days, idle: 3600}
+      end)
+
+      signed_in = DateTime.add(DateTime.utc_now(:second), -40, :day)
+      mock_now(signed_in)
+      token = Ehos.AccountsFixtures.person_session_token(person)
+
+      mock_now(DateTime.add(signed_in, 8, :day))
+      {:ok, at_8} = Accounts.reissue_person_session_token(token)
+      mock_now(DateTime.add(signed_in, 15, :day))
+      {:ok, at_15} = Accounts.reissue_person_session_token(at_8)
+      mock_now(DateTime.add(signed_in, 22, :day))
+      {:ok, at_22} = Accounts.reissue_person_session_token(at_15)
+
+      assert Accounts.session_ends_at(at_22) == DateTime.add(signed_in, thirty_days)
+      mock_now(DateTime.add(signed_in, thirty_days))
+      assert Accounts.get_person_by_session_token(at_22) == nil
+    end
+
+    test "a token not reissued ends 14 days after its issue", %{person: person} do
+      assert Accounts.console_session_seconds() == 14 * 24 * 60 * 60
+
+      token = Ehos.AccountsFixtures.person_session_token(person)
+      issued = Repo.get_by!(PersonToken, token: token).inserted_at
+      assert Accounts.session_ends_at(token) == DateTime.add(issued, 14, :day)
     end
   end
 
   describe "get_person_by_session_token/1" do
     setup do
       person = person_fixture()
-      token = Accounts.generate_person_session_token(person)
+      token = Ehos.AccountsFixtures.person_session_token(person)
       %{person: person, token: token}
     end
 
@@ -419,7 +468,7 @@ defmodule Ehos.AccountsTest do
   describe "delete_person_session_token/1" do
     test "deletes the token" do
       person = person_fixture()
-      token = Accounts.generate_person_session_token(person)
+      token = Ehos.AccountsFixtures.person_session_token(person)
       assert Accounts.delete_person_session_token(token) == :ok
       refute Accounts.get_person_by_session_token(token)
     end

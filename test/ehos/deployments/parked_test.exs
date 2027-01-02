@@ -345,9 +345,7 @@ defmodule Ehos.Deployments.ParkedTest do
     capture_log(fn ->
       assert {:ok, old} = Deployments.request_parked(c.deployer, c.staging, attrs)
 
-      Repo.update_all(from(r in ParkedRequest, where: r.id == ^old.id),
-        set: [inserted_at: DateTime.add(DateTime.utc_now(), -61, :minute)]
-      )
+      decide_61_minutes_ago(from(r in ParkedRequest, where: r.id == ^old.id))
     end)
 
     # A later decision does not write it with its own; the poller drops it.
@@ -390,9 +388,7 @@ defmodule Ehos.Deployments.ParkedTest do
 
     # Whichever environment is written first takes the hour of the other's request with it.
     expect(ClusterMock, :request_parked, fn environment, [%{id: id}] ->
-      Repo.update_all(from(r in ParkedRequest, where: r.environment_id != ^environment.id),
-        set: [inserted_at: DateTime.add(DateTime.utc_now(), -61, :minute)]
-      )
+      decide_61_minutes_ago(from(r in ParkedRequest, where: r.environment_id != ^environment.id))
 
       {:ok, [id]}
     end)
@@ -614,5 +610,21 @@ defmodule Ehos.Deployments.ParkedTest do
     shown = Deployments.parked(reported(c.application), MapSet.new([c.application.name]))
 
     assert %{count: 1, messages: [%{consumer: "ours"}]} = shown
+  end
+
+  # On the database's clock, which the hour is counted on: a container's can be minutes behind the
+  # computer's after it slept (#2812).
+  defp decide_61_minutes_ago(requests) do
+    Repo.update_all(
+      from(r in requests,
+        update: [
+          set: [
+            inserted_at:
+              fragment("timezone('UTC', statement_timestamp()) - interval '61 minutes'")
+          ]
+        ]
+      ),
+      []
+    )
   end
 end

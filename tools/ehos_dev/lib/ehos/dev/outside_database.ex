@@ -107,7 +107,7 @@ defmodule Ehos.Dev.OutsideDatabase do
   @doc """
   Starts the stand-in and lists it in the release, as the module says.
 
-  Options: `:runner`, `:config` and `:progress`, as for `Ehos.Dev.Cluster.up/1`; `:attempts`,
+  Options: `:runner`, `:config_file` and `:progress`, as for `Ehos.Dev.Cluster.up/1`; `:attempts`,
   how many times to ask whether the server takes connections and the check passed, 2 seconds
   apart (180 by default); `:dir`, in place of `dir/0`.
   """
@@ -115,10 +115,7 @@ defmodule Ehos.Dev.OutsideDatabase do
   # The files are this module's own under _build, never input from a request.
   # sobelow_skip ["Traversal.FileModule"]
   def start(opts \\ []) do
-    cluster =
-      opts
-      |> Keyword.get_lazy(:config, fn -> File.read!(Cluster.config_file()) end)
-      |> Cluster.parse_config()
+    cluster = Cluster.cluster(Keyword.take(opts, [:config_file]))
 
     runner = Keyword.get(opts, :runner, CommandRunnerImpl)
     progress = Keyword.get(opts, :progress, fn _event -> :ok end)
@@ -608,7 +605,9 @@ defmodule Ehos.Dev.OutsideDatabase do
     _loaded = Application.load(:ehos)
 
     {:ok, :ok, _apps} =
-      Ecto.Migrator.with_repo(Ehos.Repo, fn _repo ->
+      Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+        # A new pool refuses a query no connection serves in about 4 seconds, as on a busy node.
+        :ok = Ehos.Release.await(fn -> Ehos.HealthImpl.check("SELECT 1", 1_000, repo) end, 30, 2_000)
         resource = Ehos.Resources.get_resource_by_name("#{@name}")
 
         case Ehos.Resources.classify(Ehos.Accounts.Scope.release(), resource, :non_production) do

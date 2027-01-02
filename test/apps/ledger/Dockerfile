@@ -1,12 +1,12 @@
 # The closing test's application, built as EHOS's image is (the repository's Dockerfile): the same
 # base images, pinned by the same digests, and a release that runs as nobody from a read-only root.
 
-ARG ELIXIR_VERSION=1.20.4
-ARG OTP_VERSION=28.5.0.7
-ARG DEBIAN_VERSION=trixie-20260918-slim
+ARG ELIXIR_VERSION=1.20.5
+ARG OTP_VERSION=28.5.0.11
+ARG DEBIAN_VERSION=trixie-20261218-slim
 
-ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}@sha256:054db070dfce54b30e6c97f8cf2a44b4885865d1129bfce9984d20c1dcfa6b4b"
-ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}@sha256:a99cfc517144bc59b1978475ec53b46ecabec7e43635402ee5b77cc54cd1b20a"
+ARG BUILDER_IMAGE="docker.io/hexpm/elixir:${ELIXIR_VERSION}-erlang-${OTP_VERSION}-debian-${DEBIAN_VERSION}@sha256:93c8c060022d62216a6b3956b959b8b5db5604d85716c45df7db1f373a9b2289"
+ARG RUNNER_IMAGE="docker.io/debian:${DEBIAN_VERSION}@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979"
 
 FROM ${BUILDER_IMAGE} AS builder
 

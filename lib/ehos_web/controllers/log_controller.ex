@@ -7,9 +7,13 @@ defmodule EhosWeb.LogController do
   - `GET /api/v1/applications/:name/environments/:environment/logs`, an application's in one
     environment, for whoever holds `ehos.telemetry.read` there;
   - `GET /api/v1/platform/logs`, EHOS's own, for whoever holds `ehos.platform_telemetry.read` at
+    the whole platform;
+  - `GET /api/v1/platform/security-logs`, the security lines (D-244): the ingress controller's
+    access log, the cluster's own components, the server's own lines for SSH, sudo and k3s
+    (D-245), and the API server's audit log (D-264), which both name their node and no pod, for whoever holds `ehos.security_telemetry.read` at
     the whole platform.
 
-  Both take `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
+  Each takes `deployment` (an application's only), `since`, `grep`, `limit` and `after`, and answer
   the newest lines first, a page at a time, the next one named in a `Link` header.
 
   `…/logs/tail` follows the same logs as they come, as server-sent events, narrowed by
@@ -55,6 +59,17 @@ defmodule EhosWeb.LogController do
   end
 
   @doc """
+  `GET /api/v1/platform/security-logs`: a page of the security lines (D-244), the ingress
+  controller's access log, the cluster's own components, and the server's own lines (D-245).
+  """
+  @spec security(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def security(conn, params) do
+    conn
+    |> read(:security, params)
+    |> answer(conn, params, %{source: "security"})
+  end
+
+  @doc """
   `GET /api/v1/applications/:name/environments/:environment/logs/tail`: follows an application's
   logs as server-sent events.
   """
@@ -65,6 +80,10 @@ defmodule EhosWeb.LogController do
   @doc "`GET /api/v1/platform/logs/tail`: follows EHOS's own logs as server-sent events."
   @spec platform_tail(Plug.Conn.t(), map()) :: Plug.Conn.t()
   def platform_tail(conn, params), do: follow(conn, :platform, params, %{application: "ehos"})
+
+  @doc "`GET /api/v1/platform/security-logs/tail`: follows the security lines as server-sent events."
+  @spec security_tail(Plug.Conn.t(), map()) :: Plug.Conn.t()
+  def security_tail(conn, params), do: follow(conn, :security, params, %{source: "security"})
 
   defp follow(conn, target, params, about) do
     filters = Map.take(params, ["deployment", "grep"])
@@ -229,8 +248,11 @@ defmodule EhosWeb.LogController do
   defp answer({:error, :unavailable}, conn, _params, _about),
     do: refuse(conn, :service_unavailable, :logs_unavailable, LogsPage.refusal(:unavailable))
 
-  # Only whether the reading is an application's or EHOS's own, for the capability it needs.
-  defp target(%{environment: _environment}), do: {:application, nil, nil}
+  # Only whose the reading is, for the capability it needs.
+  defp target(%{environment: environment, application: application}),
+    do: {application, environment}
+
+  defp target(%{source: "security"}), do: :security
   defp target(_platform), do: :platform
 
   defp place(%{environment: environment} = about),

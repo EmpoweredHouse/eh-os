@@ -40,7 +40,7 @@ defmodule EhosWeb.EhosYamlControllerTest do
     assert %{
              "valid" => true,
              "version" => "ehos.yaml/v1",
-             "latest" => "ehos.yaml/v8",
+             "latest" => "ehos.yaml/v9",
              "document" => %{
                "application" => nil,
                "needs" => %{"database" => nil},

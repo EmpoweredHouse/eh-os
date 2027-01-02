@@ -21,6 +21,8 @@ defmodule Ehos.Cluster.UpgradeTest do
 
   {:ok, _, _} =
     Ecto.Migrator.with_repo(Ehos.Repo, fn repo ->
+      #{database_awaited()}
+
       %{rows: rows} =
         repo.query!(
           "SELECT p.inserted_at, count(b.id) FROM people p " <>

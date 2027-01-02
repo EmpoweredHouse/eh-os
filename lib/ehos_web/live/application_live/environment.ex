@@ -14,6 +14,8 @@ defmodule EhosWeb.ApplicationLive.Environment do
 
   alias Ehos.Applications.EhosYaml.Mail
   alias Ehos.Deployments
+  alias Ehos.People.Parts
+  alias EhosWeb.PeopleParts
 
   attr :application, :map, required: true
   attr :environment, :map, required: true
@@ -165,17 +167,17 @@ defmodule EhosWeb.ApplicationLive.Environment do
     <div id="deployments" class="space-y-6">
       <.section
         id="in-force"
-        title={"In force in #{@environment.name}"}
+        title={"Current deployment in #{@environment.name}"}
         explained="in-force-explained"
       >
         <:description>
-          This section shows the deployment of {@application.name} that is in force in {@environment.name}, and its state. The deployment in force runs there, or EHOS starts it.
+          This section shows the current deployment of {@application.name} in {@environment.name}, and its state. The current deployment runs there, or EHOS starts it.
           <%= if @environment.type == :production do %>
             <%!-- D-105: production is reached only by promoting a candidate. --%>
             In production, only a promotion deploys a new image. First, a person deploys the image
             to an ephemeral environment. Then a person approves the promotion on the
-            application's tab Promotions. The promotion also puts the roles of the
-            candidate in force.
+            application's tab Promotions. The promotion also makes the roles of the
+            candidate the current roles.
           <% end %>
         </:description>
         <:actions>
@@ -410,9 +412,9 @@ defmodule EhosWeb.ApplicationLive.Environment do
     <.section id="people-reading" title="People" explained="people-reading-why">
       <:description>
         <%= if @request.asks do %>
-          {@application.name} asks to read the company's people in {@environment.name}. It reads them only after a person who manages people agrees on the People page. It stops when its deployment here no longer asks.
+          {@application.name} asks to {PeopleParts.said(@request.asked)}, in {@environment.name}. It reads the people only as far as a person who manages people agrees on the People page, and only while its deployment here asks.
         <% else %>
-          {@application.name} no longer asks to read the company's people in {@environment.name}, so it reads none. The agreement stays for a later deployment that asks again. A person who manages people can withdraw it on the People page.
+          {@application.name} reads none of the company's people in {@environment.name}, because no pending, activating or active deployment here asks for them. The agreement stays for a later deployment that asks. A person who manages people can withdraw it on the People page.
         <% end %>
       </:description>
       <p id="people-reading-state" class="text-sm">
@@ -420,16 +422,19 @@ defmodule EhosWeb.ApplicationLive.Environment do
           <% @request.agreement && @request.asks -> %>
             <.badge kind={:accent}>agreed</.badge>
           <% @request.agreement -> %>
-            <.badge kind={:neutral}>agreed, no longer asked</.badge>
+            <.badge kind={:neutral}>agreed, not in use</.badge>
           <% true -> %>
             <.badge kind={:neutral}>asks, not agreed</.badge>
         <% end %>
+        <span :if={@request.agreement} id="people-reading-agreed">
+          It may {PeopleParts.said(Parts.of(@request.agreement))}.
+        </span>
         <span :if={@request.agreement} class="text-fg-tertiary">
           {at(@request.agreement.inserted_at)}{if @request.by, do: " by #{@request.by}"}
         </span>
       </p>
       <p :if={@request.from_template} id="people-reading-from-template" class="text-sm">
-        This people agreement came from the environment template {@request.from_template}. While a deployment by a pipeline is in force in {@environment.name}, or one failed after the active deployment, {@application.name} cannot read the people through it.
+        This people agreement came from the environment template {@request.from_template}. While a deployment by a pipeline is pending, activating or active in {@environment.name}, or one failed after the active deployment, {@application.name} cannot read the people through it.
       </p>
     </.section>
     """
@@ -496,7 +501,7 @@ defmodule EhosWeb.ApplicationLive.Environment do
   defp next_anchor(%{id: id}, %{deployment: %{id: id}}), do: "deployments"
   defp next_anchor(%{id: id}, _in_force), do: "deployment-#{id}"
 
-  defp next_name(%{id: id}, %{deployment: %{id: id}}), do: "the deployment in force"
+  defp next_name(%{id: id}, %{deployment: %{id: id}}), do: "the current deployment"
   defp next_name(%{id: id}, _in_force), do: "deployment #{String.slice(id, 0, 8)}"
 
   defp next_rest(next), do: ", on #{at(next.at)}, with #{changed(next.changes)}."

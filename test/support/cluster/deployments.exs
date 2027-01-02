@@ -123,6 +123,8 @@ end
 
 {:ok, printed, _apps} =
   Ecto.Migrator.with_repo(Repo, fn _repo ->
+    database_awaited.()
+
     case given.action do
       "states" ->
         import Ecto.Query, only: [from: 2]

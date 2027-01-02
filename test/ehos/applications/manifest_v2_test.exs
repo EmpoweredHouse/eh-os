@@ -3,6 +3,7 @@ defmodule Ehos.Applications.ManifestV2Test do
 
   alias Ehos.Applications.{EhosYaml, Manifest}
   alias Ehos.Applications.Manifest.V2
+  alias Ehos.Reductions
 
   @moduletag evidence: "D-52"
 
@@ -543,7 +544,7 @@ defmodule Ehos.Applications.ManifestV2Test do
     # needs, serves and health reach ehos.yaml's schema already decoded, past the bounds its file
     # reader keeps. A reason about an entry of a list finds it by its index, so 256k entries, each
     # wrong, took over eight minutes; 90k unknown keys took a second and a half.
-    test "a list of more than 256 entries, a mapping of more than 256 keys, or nesting past 16 levels, is refused whole, at once" do
+    test "a list of more than 256 entries, a mapping of more than 256 keys, or nesting past 16 levels, is refused whole, with no reason for each" do
       entries = List.duplicate(1, div(Manifest.max_bytes(), 2) - 1_000)
       keys = Map.new(1..90_000, &{"k#{&1}", 1})
 
@@ -559,9 +560,10 @@ defmodule Ehos.Applications.ManifestV2Test do
         encoded = Jason.encode!(document)
         assert byte_size(encoded) <= Manifest.max_bytes()
 
-        {microseconds, result} = :timer.tc(fn -> Manifest.parse(encoded) end)
+        # About 4 million, most of them to decode the document.
+        {reductions, result} = Reductions.counted(fn -> Manifest.parse(encoded) end)
         assert result == {:error, [reason]}
-        assert microseconds < 1_000_000, "#{reason}: #{div(microseconds, 1000)} ms"
+        assert reductions < 20_000_000, "#{reason}: #{reductions} reductions"
       end
 
       assert length(refused(Map.put(fixture(), "serves", List.duplicate(1, 256)))) == 50 + 1
@@ -570,9 +572,8 @@ defmodule Ehos.Applications.ManifestV2Test do
     test "a document whose schema names no version is read as v1, and told every version" do
       assert ("schema: must be ehos.manifest/v1 or ehos.manifest/v2 or ehos.manifest/v3 or " <>
                 "ehos.manifest/v4 or ehos.manifest/v5 or ehos.manifest/v6 or ehos.manifest/v7 or " <>
-                "ehos.manifest/v8 or ehos.manifest/v9 or ehos.manifest/v10") in refused(
-               Map.put(fixture(), "schema", "ehos.manifest/v11")
-             )
+                "ehos.manifest/v8 or ehos.manifest/v9 or ehos.manifest/v10 or " <>
+                "ehos.manifest/v11") in refused(Map.put(fixture(), "schema", "ehos.manifest/v12"))
     end
   end
 
@@ -715,6 +716,55 @@ defmodule Ehos.Applications.ManifestV2Test do
       refute with.digest == without.digest
       assert with.authority_digest == without.authority_digest
       refute Map.has_key?(with.authority["needs"] || %{}, "people")
+    end
+  end
+
+  describe "ehos.manifest/v11 (D-259)" do
+    @describetag evidence: "D-259"
+
+    defp v11(people) do
+      fixture()
+      |> Map.merge(%{"schema" => "ehos.manifest/v11", "ehos_yaml" => "ehos.yaml/v9"})
+      |> then(&if(people, do: put_in(&1, ["needs", "people"], people), else: &1))
+    end
+
+    test "takes an ehos.yaml/v9 with the parts of needs.people, which v10 refuses" do
+      asked = v11(%{"list" => "application", "capabilities" => "check"})
+
+      assert parsed(asked).manifest.runtime.people ==
+               %EhosYaml.People{list: :application, capabilities: :check}
+
+      assert ["ehos_yaml: must be a version of ehos.yaml ehos.manifest/v10 takes: " <> _] =
+               refused(Map.put(asked, "schema", "ehos.manifest/v10"))
+    end
+
+    test "takes what v10 takes: every older ehos.yaml, grant rules and events" do
+      assert V2.ehos_yamls("ehos.manifest/v11") ==
+               V2.ehos_yamls("ehos.manifest/v10") ++ ["ehos.yaml/v9"]
+
+      [first | rest] = fixture()["offers"]["roles"]
+
+      document =
+        nil
+        |> v11()
+        |> put_in(["offers", "roles"], [Map.put(first, "may_grant", [hd(rest)["name"]]) | rest])
+        |> put_in(["offers", "publishes"], [])
+
+      assert [%{may_grant: [_role]} | _] = parsed(document).manifest.offers.roles
+    end
+
+    test "what it asks of people is in the manifest's digest and not in its authority form" do
+      manifests =
+        for people <- [
+              nil,
+              %{"list" => "company"},
+              %{"list" => "application"},
+              %{"list" => "application", "capabilities" => "check"}
+            ],
+            do: parsed(v11(people))
+
+      assert manifests |> Enum.map(& &1.digest) |> Enum.uniq() |> length() == 4
+      assert [_one] = manifests |> Enum.map(& &1.authority_digest) |> Enum.uniq()
     end
   end
 
@@ -861,10 +911,10 @@ defmodule Ehos.Applications.ManifestV2Test do
       assert length(three) == 3
     end
 
-    # A ring of thousands of roles is refused in about the time it takes to read, each refusal
-    # naming a few of the others and how many more there are.
+    # A ring of as many roles as a list may have is refused with about the work it takes to read,
+    # each refusal naming a few of the others and how many more there are.
     test "names at most three others on a cycle, and how many more" do
-      count = 5000
+      count = 1000
       name = &"ledger.r#{&1}"
 
       roles =
@@ -878,12 +928,12 @@ defmodule Ehos.Applications.ManifestV2Test do
         end
 
       document = fixture() |> put_in(["offers", "roles"], roles) |> v5()
-      {microseconds, reasons} = :timer.tc(fn -> refused(document) end)
+      {reductions, reasons} = Reductions.counted(fn -> refused(document) end)
 
       assert ("offers.roles[0].may_grant: is on a cycle of grant rules with ledger.r10, " <>
-                "ledger.r100, ledger.r1000 and 4996 more") in reasons
+                "ledger.r100, ledger.r1000 and 996 more") in reasons
 
-      assert microseconds < 2_000_000, "#{div(microseconds, 1000)} ms"
+      assert reductions < 8_000_000, "took #{reductions} reductions"
     end
 
     test "a manifest without a rule keeps its digests, and an empty rule is none" do

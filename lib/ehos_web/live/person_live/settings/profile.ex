@@ -12,7 +12,10 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
   attr :name_form, :any, required: true
   attr :email_form, :any, required: true
   attr :password_form, :any, required: true
+  attr :password?, :boolean, required: true
   attr :current_email, :string, required: true
+  attr :email_change, :map, default: nil
+  attr :code_form, :any, required: true
   attr :mail_enabled?, :boolean, required: true
   attr :trigger_submit, :boolean, required: true
   attr :console?, :boolean, required: true
@@ -46,7 +49,40 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
         </.form>
       </.row>
 
-      <.row title="Email" about="EHOS sends a link to the new address to confirm it.">
+      <.row
+        title="Email"
+        about="EHOS sends a link to your present address and a link to the new address. The address changes when you confirm both."
+      >
+        <div :if={@email_change} id="email-change-waiting" class="mb-4 text-sm">
+          <p>
+            You asked to change your address to <strong>{@email_change.new_email}</strong>. {waiting_for(
+              @email_change
+            )}
+          </p>
+          <.form
+            :if={not @email_change.old_confirmed?}
+            for={@code_form}
+            id="email_code_form"
+            phx-submit="confirm_email_code"
+            class="mt-3"
+          >
+            <%!-- The code confirms the change shown here, not one asked for since. --%>
+            <input type="hidden" name="change_id" value={@email_change.id} />
+            <.input
+              field={@code_form[:code]}
+              type="text"
+              label="Code from a people manager"
+              autocomplete="off"
+              spellcheck="false"
+            />
+            <p class="-mt-1 mb-2 text-xs text-fg-tertiary">
+              If you cannot open {@email_change.old_email}, ask a people manager for a code. The code works once, within 1 hour.
+            </p>
+            <.button phx-disable-with="Checking..." id="confirm-email-code-button">
+              Confirm with code
+            </.button>
+          </.form>
+        </div>
         <p :if={not @mail_enabled?} id="email_change_needs_mail" class="mb-2 text-sm">
           You cannot change your email address here. This installation does not send email.
         </p>
@@ -72,7 +108,7 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
 
       <.row
         title="Password"
-        about="If you change your password, EHOS signs out your terminals and your AI assistants."
+        about={password_about(@mail_enabled?)}
       >
         <.form
           for={@password_form}
@@ -90,6 +126,23 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
             spellcheck="false"
             value={@current_email}
           />
+          <%!-- #2965: a session that a forwarded sign-in link opened does not know the password,
+          and so does not change it. A person who has none sets a first one without it. --%>
+          <.input
+            :if={@password?}
+            field={@password_form[:current_password]}
+            type="password"
+            label="Current password"
+            autocomplete="current-password"
+            spellcheck="false"
+            required
+          />
+          <p :if={@password? and @mail_enabled?} class="mb-3 text-sm text-fg-secondary">
+            If you do not know your current password, set a new one with a link that EHOS mails to you:
+            <.link id="password-reset" href={~p"/people/reset-password"} class="underline">
+              Forgot your password?
+            </.link>
+          </p>
           <.input
             field={@password_form[:password]}
             type="password"
@@ -136,6 +189,58 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
     """
   end
 
+  attr :change, :map, required: true
+  attr :mailbox, :atom, values: [:old, :new], required: true
+
+  @doc """
+  The card that a link of a change of address opens (D-257): the change, and the button that
+  confirms it from the mailbox the link was mailed to. Opening the link changes nothing.
+  """
+  @spec confirm_email_change(map()) :: Phoenix.LiveView.Rendered.t()
+  def confirm_email_change(assigns) do
+    ~H"""
+    <section
+      id="confirm-email-change"
+      aria-labelledby="confirm-email-change-title"
+      class="mb-6 rounded-lg border border-line-faint bg-surface-1 px-4 py-4"
+    >
+      <h2 id="confirm-email-change-title" class="text-base font-medium text-fg">
+        Confirm the change of your email address
+      </h2>
+      <p class="mt-2 text-sm">
+        Someone who signed in as you asked to change your address from
+        <strong>{@change.old_email}</strong>
+        to <strong>{@change.new_email}</strong>. You opened the link that EHOS sent to {if(
+          @mailbox == :old,
+          do: "your present address",
+          else: "the new address"
+        )}.
+      </p>
+      <p class="mt-2 text-sm">
+        The address changes when you confirm from both addresses. If you did not ask for this change, do not confirm it, and change your password.
+      </p>
+      <.button
+        variant="primary"
+        id="confirm-email-change-button"
+        phx-click="confirm_email"
+        phx-disable-with="Confirming..."
+        class="mt-3"
+      >
+        Confirm the change
+      </.button>
+    </section>
+    """
+  end
+
+  defp waiting_for(%{old_confirmed?: false, new_confirmed?: false}),
+    do: "Open the link that EHOS sent to each address."
+
+  defp waiting_for(%{old_confirmed?: false}),
+    do: "Open the link that EHOS sent to your present address."
+
+  defp waiting_for(%{new_confirmed?: false}),
+    do: "Open the link that EHOS sent to the new address."
+
   attr :id, :string, default: nil
   attr :title, :string, required: true
   attr :about, :string, required: true
@@ -157,4 +262,13 @@ defmodule EhosWeb.PersonLive.Settings.Profile do
     </div>
     """
   end
+
+  # Without mail, EHOS tells nobody of a new password.
+  defp password_about(true = _mail_enabled?),
+    do:
+      "If you change your password, EHOS signs out your terminals and your AI assistants, and " <>
+        "mails you a notice."
+
+  defp password_about(false = _mail_enabled?),
+    do: "If you change your password, EHOS signs out your terminals and your AI assistants."
 end

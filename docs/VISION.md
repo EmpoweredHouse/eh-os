@@ -1,5 +1,7 @@
 # EHOS vision
 
+This page describes the target of EHOS. [The architecture](ARCHITECTURE.md) shows how real each part is now.
+
 ## Purpose
 
 Make business capabilities composable, governable and observable.
@@ -37,7 +39,7 @@ Apps share cooperation rules; they do not surrender their domain models to a uni
 2. Domain-driven design provides the semantic model for encoding business language, processes, rules and responsibilities. This model guides the implementation of components, events and contracts.
 3. Each bounded context owns its meaning, rules and authoritative data. The platform maintains an overview of the operating model and the relationships between its components.
 4. Components cooperate through explicit contracts. Changes must account for the business processes and components that depend on them.
-5. Shared platform services provide common capabilities, including identity management and a model gateway. Empowered Intelligence, a sibling product, builds the context of the company, and EHOS will make it available under the company's access policies.
+5. Shared platform services provide common capabilities, including identity management. EHOS will also provide a model gateway. Empowered Intelligence, a sibling product, builds the context of the company, and EHOS will make it available under the company's access policies.
 6. Applications built from semantic domain models can be reused across deployments while preserving their explicit contracts and domain meaning.
 7. The company defines its policies and compliance requirements. The platform provides mechanisms to express and enforce them through contracts.
 8. People, applications and AI agents use the same governed operations, within their assigned authority.
@@ -58,7 +60,7 @@ EHOS combines a semantic model of the business, reusable applications and shared
 | Governed execution and events | Execute operations through explicit contracts and coordinate components through reliable business events, with recovery and visible exceptions. |
 | Identity, policy and compliance | Manage identities, permissions and approvals. Provide mechanisms to enforce company-defined policies and compliance requirements. |
 | Context from Empowered Intelligence | Empowered Intelligence, a sibling product, builds the context of the company and analyzes its structured and unstructured data. EHOS will make that context available to authorized users, applications and agents, preserving its source, freshness and domain ownership. |
-| Model and integration gateways | Provide controlled access to AI models and external systems through shared interfaces, with usage visibility and access policies. |
+| Model and integration gateways | EHOS will provide controlled access to AI models and external systems through shared interfaces, with usage visibility and access policies. |
 | Application deployment and lifecycle | Install, configure, update and retire applications while accounting for their dependencies and existing business data. |
 | Operations and traceability | Show installed capabilities, process outcomes, execution history and exceptions so responsible people can understand and manage the system. |
 
@@ -105,7 +107,7 @@ Establish a baseline for each pilot and agree on targets with the company. Evalu
 
 Proposed direction: open contracts, SDK, reference runtime, conformance tests, baseline authorization and observability, and example apps. Enterprise differentiation can include fleet management, supported identity integrations, policy administration at scale, deployment automation, long-term support and operational commitments.
 
-The editions are told apart by the features a signed license names, never by a count of applications, and Community never loses a feature ([D-212](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
+The editions are told apart by the features a signed license names, never by a count of applications, and a feature released in Community never becomes a paid one ([D-212](adr/0212-an-installation-runs-without-a-license-and-turns-on-enterprise-features-from-a-signed-license-checked-offline-valid-for-the-period-bought.md)).
 
 Do not create a second incompatible architecture. Enterprise modules use the same versioned contracts. EHOS is fair-code: eh-os is published under the Elastic License 2.0, which lets anyone run, change and distribute it but not provide it to others as a hosted or managed service or remove its license check ([D-211](adr/0211-eh-os-is-published-under-the-elastic-license-2-0-ehos-tools-and-ehos-contract-stay-apache-2-0-and-contributions-come-under-a-cla.md)). [Licensing EHOS](licensing.md) explains what this allows, and the [trademark policy](../TRADEMARKS.md) protects the names; pricing remains a founder decision.
 
@@ -114,4 +116,3 @@ Do not create a second incompatible architecture. Enterprise modules use the sam
 ![EHOS platform overview: people, agents and API clients use governed operations across domain apps, backed by evidence, knowledge, provider gateways and durable business memory.](../.github/assets/ehos-platform-overview.png)
 
 The picture shows the target of EHOS, with the planned functions.
-[The architecture](ARCHITECTURE.md) shows how real each part is now.

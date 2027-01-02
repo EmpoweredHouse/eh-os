@@ -12,6 +12,7 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
   use Ehos.ClusterCase, async: true
 
   alias Ehos.Operator.Workload
+  alias Ehos.Telemetry.Store
 
   @moduletag evidence: "D-135"
   @moduletag timeout: :timer.minutes(8)
@@ -184,6 +185,65 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
     output
   end
 
+  defp await_logged(context, application, words) do
+    Enum.find_value(1..90, fn attempt ->
+      if attempt > 1, do: Process.sleep(1_000)
+
+      case logged(context, application, words) do
+        [] -> nil
+        lines -> lines
+      end
+    end) || flunk(redacted(unlogged(context, application, words)))
+  end
+
+  # Whether the proxy wrote no line, or the collector did not send it.
+  defp unlogged(context, application, words) do
+    name = Workload.proxy_name(%{application: application, environment: context.environment})
+    {proxy, _} = kubectl(["-n", @egress, "logs", "deployment/#{name}", "--tail=20"])
+
+    {collector, _} =
+      kubectl(["-n", namespace(), "logs", "daemonset/ehos-telemetry-collector", "--tail=20"])
+
+    "no line with #{words} reached #{application}'s logs after 90 tries; its proxy's last lines:\n" <>
+      proxy <> "\nthe applications' collector's last lines:\n" <> collector
+  end
+
+  # The lines of `application` in the test's environment that hold `words`, as the governance plane
+  # reads them: from the applications' tenant, narrowed to one stream.
+  defp logged(context, application, words) do
+    password =
+      kubectl!([
+        "-n",
+        namespace(),
+        "get",
+        "secret",
+        "ehos-telemetry-store",
+        "-o",
+        "jsonpath={.data.governance-password}"
+      ])
+      |> last_line()
+      |> Base.decode64!()
+
+    stream = %{"ehos.application" => application, "ehos.environment" => context.environment}
+
+    with_port_forward(namespace(), "service/ehos-telemetry-store-proxy", 8427, fn port ->
+      %Req.Response{status: 200, body: body} =
+        Req.get!("http://127.0.0.1:#{port}/select/logsql/query",
+          params: [
+            query: words,
+            limit: 10,
+            extra_stream_filters: Store.stream_filter(stream)
+          ],
+          headers: [{"accountid", "1"}, {"projectid", "0"}],
+          auth: {:basic, "governance:" <> password},
+          decode_body: false,
+          retry: false
+        )
+
+      body |> String.split("\n", trim: true) |> Enum.map(&Jason.decode!/1)
+    end)
+  end
+
   defp proxy(context, application),
     do: Workload.proxy_address(%{application: application, environment: context.environment})
 
@@ -261,6 +321,36 @@ defmodule Ehos.Cluster.ApplicationEgressTest do
 
     assert output =~ "unanswered-#{context.inside}"
     assert output =~ "refused-kubernetes.default-kubernetes.default"
+  end
+
+  # #1390: what the workload reached and was refused is in its application's logs, by the proxy's
+  # labels, and in no other application's.
+  @tag evidence: "D-94"
+  test "a host reached and a host refused are in the application's own logs", context do
+    id = System.unique_integer([:positive])
+    {refused, inside} = {"refused-#{id}.example.com", "inside-#{id}.example.com"}
+    proxy = proxy(context, "office")
+
+    as_workload(
+      context,
+      "office",
+      hello(proxy, @declared, @declared) <>
+        hello(proxy, refused, refused) <> hello(proxy, @declared, inside)
+    )
+
+    assert [line] = await_logged(context, "office", ~s("#{refused}"))
+    assert line["_msg"] =~ "TCP_DENIED/200 CONNECT #{refused}:443 sni="
+    assert line["_msg"] =~ "to=-:-"
+    assert line["k8s.namespace.name"] == @egress
+
+    [reached | _more] = await_logged(context, "office", ~s("TCP_TUNNEL" "#{@declared}"))
+    assert reached["_msg"] =~ ~r/CONNECT example\.com:443 .* to=[0-9.]+:443 sent=[1-9]/
+
+    # A hello for another name inside a declared host's tunnel: the proxy ends it, and says so.
+    assert [ended] = await_logged(context, "office", ~s("#{inside}"))
+    assert ended["_msg"] =~ "CONNECT #{@declared}:443 sni=#{inside} tls=terminate "
+
+    assert logged(context, "leaving", ~s("#{refused}")) == []
   end
 
   test "the workload reaches no public address directly", context do

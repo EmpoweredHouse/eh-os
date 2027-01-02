@@ -48,12 +48,15 @@ internet can reach. This area answers them by linking the areas, not by repeatin
   filling the disk, and adds rows to its own record under any person's name. What it writes to the
   cluster is recorded nowhere but in logs it can flood ([its trust boundary](cross-cutting/governance-plane-trust.md)).
   Nothing contains it yet ([containing it](cross-cutting/governance-plane-containment.md)).
-- **Those who reach as far**: a compromised operator, cert-manager and CloudNativePG's operator,
-  which read every secret in the cluster, an ingress controller not yet confined to its own
-  namespace and the addresses', and the installation administrator
-  ([others who reach as far](cross-cutting/governance-plane-trust.md#others-who-reach-as-far)).
-- **Losing the server.** Nothing backs up EHOS's database or an application's data, OpenBao only by
-  hand; an uninstall keeps all three, and deleting them after it is a deliberate act
+- **Those who reach as far**: a compromised operator; cert-manager, its cainjector and
+  CloudNativePG's operator, which read every secret in the cluster; an ingress controller not yet
+  confined to its own namespace and the addresses'; and the installation administrator ([others who
+  reach as far](cross-cutting/governance-plane-trust.md#others-who-reach-as-far)).
+- **Losing the server.** Nothing backs up an application's database that EHOS runs. EHOS's own
+  database is copied, and OpenBao backed up, only by hand, and no command restores the copy yet. An
+  application's data on a [database outside the installation](operation/resources-and-schemas.md#a-database-outside-the-installation) is not on the
+  server, and its provider backs it up, as the company sets it. An uninstall keeps EHOS's database, the databases of applications that EHOS runs and
+  OpenBao; deleting them after it is a deliberate act
   ([where the state lives](cross-cutting/where-state-lives.md#what-is-lost-with-what)).
 - **A property claimed but not tried.** Most of the nine are tested more narrowly than the test plan
   says, and two hold only in part

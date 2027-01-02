@@ -62,9 +62,9 @@ The company starts from a known standard and changes only what is different in i
 
 ## What does EHOS give to each application?
 
-Each application on EHOS starts from a contract. A contract describes the commands, the events and
-the queries of one part of the business. EHOS and the contract library use the contract for these
-functions:
+Each business application on EHOS starts from a contract. A contract describes the commands, the
+events and the queries of one part of the business. EHOS and the contract library use
+the contract for these functions:
 
 | Function | What it gives the company |
 | --- | --- |

@@ -54,7 +54,7 @@ defmodule EhosWeb.DiscoveryControllerTest do
   end
 
   # Routes added after 0.5, which never had an old path to keep.
-  @v1_only [{:post, "/api/v1/mail"}]
+  @v1_only [{:post, "/api/v1/mail"}, {:post, "/api/v1/people/capability-checks"}]
 
   test "every route of /api/v1 still answers at its old path, through 0.5" do
     old =
@@ -89,13 +89,13 @@ defmodule EhosWeb.DiscoveryControllerTest do
     assert conn
            |> as(Scope.for_person(person_fixture()))
            |> put_req_header("content-type", "application/yaml")
-           |> post("/api/ehos-yaml/check", "schema: ehos.yaml/v9\n")
+           |> post("/api/ehos-yaml/check", "schema: ehos.yaml/v10\n")
            |> json_response(422) == %{
              "errors" => [
                %{
                  "line" => 1,
                  "message" =>
-                   "ehos.yaml/v9 is not a version EHOS accepts; it accepts ehos.yaml/v1, ehos.yaml/v2, ehos.yaml/v3, ehos.yaml/v4, ehos.yaml/v5, ehos.yaml/v6, ehos.yaml/v7, ehos.yaml/v8",
+                   "ehos.yaml/v10 is not a version EHOS accepts; it accepts ehos.yaml/v1, ehos.yaml/v2, ehos.yaml/v3, ehos.yaml/v4, ehos.yaml/v5, ehos.yaml/v6, ehos.yaml/v7, ehos.yaml/v8, ehos.yaml/v9",
                  "path" => "schema"
                }
              ],
