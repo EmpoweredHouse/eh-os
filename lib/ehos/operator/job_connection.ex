@@ -4,14 +4,17 @@ defmodule Ehos.Operator.JobConnection do
   (`Ehos.Operator.Grants`, `Ehos.Operator.Reclaim`), the resource check Job
   (`Ehos.Operator.ResourceCheck`) and the provisioning and removal Job (`Ehos.Operator.Provision`).
   Each opens a pool of one connection and sends its transaction at once, while that connection is
-  still being made: on a busy node, TLS and the sign-in can take seconds (#3085).
+  still being made: on a busy node, TLS and the sign-in can take seconds.
 
-  The transaction's call waits `call_timeout/0` in all. DBConnection's queue drops a request
-  still waiting at its third poll, three `:queue_interval`s after the pool starts (6 s by
-  default), and the call's own deadline starts only once a connection is handed over, so the
-  queue is set to give up at the same time as the call.
+  The transaction's call has a deadline of `call_timeout/0` from when it is made, queue included:
+  a connection handed over after it is refused, and the statements run in what is left. While the
+  call waits in the queue, only the queue ends the wait: with `:queue_target` not below
+  `:queue_interval`, it drops the pool's first request three intervals after the pool starts. So
+  the interval is a third of the timeout, and the two give up together.
   """
 
+  # #3085: with DBConnection's defaults the queue dropped the first request at 4 to 6 s, before a
+  # slow first connection came.
   @call_timeout 30_000
 
   @doc "The timeout of a Job's transaction call, queue included, in milliseconds."

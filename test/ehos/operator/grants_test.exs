@@ -7,12 +7,13 @@ defmodule Ehos.Operator.GrantsTest do
   import Hammox
 
   alias Ehos.Operator.Grants
+  alias Ehos.Operator.JobConnection
 
   @moduletag evidence: "D-54"
 
   doctest Grants
   doctest Ehos.Operator.JobEnvironment
-  doctest Ehos.Operator.JobConnection
+  doctest JobConnection
 
   setup :verify_on_exit!
 
@@ -567,7 +568,7 @@ defmodule Ehos.Operator.GrantsTest do
     end
 
     # #3085: on a busy node the first connection (TLS, SCRAM) can take seconds. DBConnection's
-    # queue drops a request still waiting at its third poll, 6 s by default, though the
+    # queue drops a request still waiting at its third poll, 4 to 6 s by default, though the
     # connection would come: the Job's first query waits for it, up to the call's own timeout.
     test "its first query waits for a first connection slower than DBConnection's queue" do
       config =
@@ -596,7 +597,7 @@ defmodule Ehos.Operator.GrantsTest do
 
       assert {:ok, :ok} =
                Postgrex.transaction(conn, fn _conn -> :ok end,
-                 timeout: Ehos.Operator.JobConnection.call_timeout()
+                 timeout: JobConnection.call_timeout()
                )
     end
   end

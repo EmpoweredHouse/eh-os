@@ -8,7 +8,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
   import ExUnit.CaptureIO
   import Hammox
 
-  alias Ehos.Operator.{ResourceCheck, ResourceCheckJob}
+  alias Ehos.Operator.{JobConnection, ResourceCheck, ResourceCheckJob}
 
   @moduletag evidence: "D-170"
 
@@ -637,7 +637,7 @@ defmodule Ehos.Operator.ResourceCheckTest do
 
     options = ResourceCheck.connection(env, :plain)
 
-    for {key, value} <- Ehos.Operator.JobConnection.pool(), do: assert(options[key] == value)
+    for {key, value} <- JobConnection.pool(), do: assert(options[key] == value)
   end
 
   # D-240: the entry's value reaches Postgrex; the probe without TLS has no channel to bind, and
