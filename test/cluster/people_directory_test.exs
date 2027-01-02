@@ -11,117 +11,51 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   # ehos-ledger has no pages, so the page that says EHOS cannot be reached is not shown here:
   # appunite-equipment showed it in step 9 (#294).
   #
+  # Beside it, in `own-people`, the same image asks as an ehos.yaml/v9 does (D-259): for the people
+  # with a role in it there, and to check what they may do. people_client_test.exs asks the same
+  # through the released client, with the agreement given by the released ehosctl.
+  #
   # Not async: pulling the image and running its migration take a while, which the other cluster
   # tests' load would only stretch. What the workload can do while the governance plane is stopped
   # is in governance_stopped_test.exs.
   use Ehos.ClusterCase, async: false
 
+  import Ehos.ClusterPeople, only: [decide: 2, decide: 3, deploy!: 2, eval!: 2]
+
   alias Ehos.Dev.Cluster
 
-  @moduletag timeout: :timer.minutes(15)
+  # Two deployments, each through its candidate, before the first test.
+  @moduletag timeout: :timer.minutes(25)
   @moduletag evidence: "D-81"
 
-  @script "test/support/cluster/people_directory.exs"
-  @marker "PEOPLE_DIRECTORY"
-  @image Ehos.FirstDeployment.image()
   @environment "people"
-  @env_namespace "ehos-env-#{@environment}"
-  @client_id "ledger/#{@environment}"
   @ledger "ledger.#{@environment}.ehos.localhost"
   @assertion_type "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
 
+  # What an application that names its list asks for, and what a people manager can agree to.
+  @own %{"list" => "application"}
+  @own_checked %{"list" => "application", "capabilities" => "check"}
+
+  @checks "/api/v1/people/capability-checks"
+  @record "ledger.record_entry"
+
   setup_all do
-    require_pull_credential!(@image)
-
-    deployed =
-      governance_eval!(@script, @marker,
-        action: "deploy",
-        environment: @environment,
-        image: @image,
-        manifest: manifest()
-      )
-
-    context =
-      case deployed do
-        %{"deployment" => d, "application_id" => a, "environment_id" => e} ->
-          %{deployment: d, application_id: a, environment_id: e}
-
-        other ->
-          flunk("#{@script} printed #{inspect(Map.keys(other))}")
-      end
-
-    # An earlier run may have left its agreement in place.
-    _withdrawn = decide("withdraw", context)
-
-    # The installation's credential, copied into the environment, which the kubelet pulls with.
-    await("the pull credential was not copied into #{@env_namespace}", 60, fn ->
-      match?({_output, 0}, kubectl(["-n", @env_namespace, "get", "secret", "ehos-pull"]))
-    end)
-
-    await_deployment(context.deployment, "active", 600)
+    ledger = deploy!(@environment, "read")
 
     # Active is its pods ready; its route and certificate may take a moment more.
     await("ledger did not answer at #{@ledger}", 60, fn ->
       match?({401, %{"error" => "no_credential"}}, ledger_command())
     end)
 
-    Map.put(context, :key, workload_key())
+    Map.put(ledger, :own, deploy!("own-people", @own_checked))
   end
-
-  # D-81: ehos-ledger's v2 manifest as a v3 that asks to read the people, as
-  # test/ehos_web/workload_people_api_test.exs raises it.
-  defp manifest do
-    Ehos.FirstDeployment.manifest()
-    |> File.read!()
-    |> Jason.decode!()
-    |> Map.merge(%{"schema" => "ehos.manifest/v3", "ehos_yaml" => "ehos.yaml/v3"})
-    |> put_in(["needs", "people"], "read")
-    |> Jason.encode!()
-  end
-
-  defp decide(action, context) do
-    governance_eval!(@script, @marker,
-      action: action,
-      application_id: context.application_id,
-      environment_id: context.environment_id
-    )
-  end
-
-  # The private key the operator made for the workload, in the Secret it mounts (D-81), once the
-  # deployment that asks for the people is active.
-  defp workload_key do
-    await("the operator made no key for ledger in #{@env_namespace}", 60, fn ->
-      kubectl([
-        "-n",
-        @env_namespace,
-        "get",
-        "secret",
-        "ehos-sign-in-key-ledger",
-        "-o",
-        "jsonpath={.data.client\\.jwk}"
-      ])
-      |> decoded_key()
-    end)
-  end
-
-  # Never `decode!`: its error would quote the key.
-  defp decoded_key({output, 0}) do
-    with {:ok, json} <- output |> last_line() |> Base.decode64(),
-         {:ok, key} <- Jason.decode(json) do
-      key
-    else
-      _undecoded -> nil
-    end
-  end
-
-  defp decoded_key(_missing), do: nil
 
   # The workload's credential, as the workload takes it: a `private_key_jwt` assertion signed with
   # its key, for the client credentials grant at EHOS's token endpoint.
-  defp token_request(key) do
+  defp token_request(%{key: key, client_id: client_id}) do
     claims = %{
-      "iss" => @client_id,
-      "sub" => @client_id,
+      "iss" => client_id,
+      "sub" => client_id,
       "aud" => "https://#{Cluster.host()}/oauth/token",
       "jti" => Ecto.UUID.generate(),
       "iat" => System.os_time(:second),
@@ -155,18 +89,18 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   # A gateway's error or a failed connection is asked again, with a new assertion, since an
   # assertion is used once: just after the governance plane comes back, Traefik answers 503 for a
   # moment, or, for the console's address it passes through (D-117), the connection fails.
-  defp credential(key, tries \\ 10) do
-    case token_request(key) do
+  defp credential(ledger, tries \\ 10) do
+    case token_request(ledger) do
       {:ok, %Req.Response{status: 200, body: %{"access_token" => token}}} ->
         token
 
       {:ok, %Req.Response{status: gateway}} when gateway in 502..504 and tries > 1 ->
         Process.sleep(1_000)
-        credential(key, tries - 1)
+        credential(ledger, tries - 1)
 
       {:error, %Req.TransportError{}} when tries > 1 ->
         Process.sleep(1_000)
-        credential(key, tries - 1)
+        credential(ledger, tries - 1)
 
       other ->
         flunk("the token endpoint answered #{inspect(status(other))}")
@@ -186,14 +120,16 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
   end
 
   # A call of EHOS's API as the workload, summed up as what a failure may show: the status, the
-  # refusal's detail, and how many people a list held. Not retried: each attempt that reaches EHOS
-  # is recorded, and the tests count the records.
-  defp api(token, method, path) do
+  # refusal's code and detail, how many people a list held and their ids, whose list and which
+  # capabilities the answer names, the next page's path, what a check answered of each id, and
+  # whether one person read by id has a name. Not retried: each attempt that reaches EHOS is
+  # recorded, and the tests count the records.
+  defp api(token, method, path, sent \\ %{}) do
     result =
       request(path,
         method: method,
         headers: [{"authorization", "Bearer #{token}"}, {"content-type", "application/json"}],
-        body: if(method == :get, do: nil, else: "{}"),
+        body: if(method == :get, do: nil, else: Jason.encode!(sent)),
         retry: false
       )
 
@@ -207,22 +143,47 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
       status: status(result),
       # EHOS's API answers its refusals as {"error", "message"} (#328, #335).
       detail: get_in(body, ["errors", "detail"]) || body["message"],
-      people: if(is_list(body["people"]), do: length(body["people"]))
+      error: body["error"],
+      people: if(is_list(body["people"]), do: length(body["people"])),
+      ids: for(%{"id" => id} <- List.wrap(body["people"]), do: id),
+      said: {body["list"], body["capabilities"]},
+      next: result |> next_page() |> hidden(),
+      checks:
+        for(
+          %{"person" => id, "holds_all" => holds?} <- List.wrap(body["checks"]),
+          into: %{},
+          do: {id, holds?}
+        ),
+      person: with(%{"id" => id, "name" => name} <- body["person"], do: {id, is_binary(name)})
     }
   end
 
+  # The next page's path holds the email of the page's last person, and a failed match prints the
+  # whole answer: kept in a function, which prints as one.
+  defp hidden(nil), do: nil
+  defp hidden(path), do: fn -> path end
+
+  defp next_page({:ok, response}) do
+    with [link | _] <- Req.Response.get_header(response, "link"),
+         [_all, url] <- Regex.run(~r/<([^>]+)>;\s*rel="next"/, link),
+         %URI{path: path, query: query} when is_binary(query) <- URI.parse(url) do
+      path <> "?" <> query
+    else
+      _none -> nil
+    end
+  end
+
+  defp next_page({:error, _exception}), do: nil
+
   defp refusals(token),
-    do: governance_eval!(@script, @marker, action: "refusals", workload_id: subject(token))
+    do: eval!("refusals", workload_id: subject(token))
 
   # The workload's refused calls are rows up to 60 in a window that opens at the first it counts,
   # and lasts a minute (D-145). A run on the same cluster less than a minute after another finds
   # part of it spent, so this waits until the window the latest refused call fell in has closed:
   # it opened no later than that call.
   defp await_refused_calls_window(token) do
-    case governance_eval!(@script, @marker,
-           action: "refused_call_age",
-           workload_id: subject(token)
-         ) do
+    case eval!("refused_call_age", workload_id: subject(token)) do
       %{"age_ms" => age} when is_integer(age) and age < 61_000 -> Process.sleep(61_000 - age)
       _none_or_old -> :ok
     end
@@ -230,8 +191,8 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
   @tag evidence: "FM-20"
   test "the workload reads the people only while a people manager agrees, each refusal recorded",
-       %{key: key} = context do
-    token = credential(key)
+       context do
+    token = credential(context)
     before = refusals(token)
 
     # Before agreement, refused as reading the people is refused (P-6, FM-21).
@@ -255,11 +216,11 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
 
   @tag evidence: "FM-21"
   test "the workload's credential is refused at every other route of EHOS's API, and recorded up to its bound",
-       %{key: key} = context do
+       context do
     assert %{"agreed" => _id} = decide("agree", context)
     on_exit(fn -> decide("withdraw", context) end)
 
-    token = credential(key)
+    token = credential(context)
     await_refused_calls_window(token)
     before = refusals(token)
     id = Ecto.UUID.generate()
@@ -304,6 +265,130 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
              401
   end
 
+  # The people of `run` that an application's list holds, one on a page, from the first page to the
+  # last, and how many pages there were.
+  defp own_pages(token, run, filter \\ "") do
+    first = "/api/v1/people?in=application&limit=1&q=own-#{run}-" <> filter
+
+    pages =
+      Stream.unfold(first, fn
+        nil ->
+          nil
+
+        path ->
+          page = api(token, :get, path)
+          assert {page.status, page.people} == {200, 1}
+          assert {"application", _capabilities} = page.said
+          {page.ids, page.next && page.next.()}
+      end)
+      |> Enum.take(10)
+
+    {pages |> List.flatten() |> Enum.sort(), length(pages)}
+  end
+
+  # Compared with `==`, never asserted bare: ExUnit prints the arguments of a bare call that fails,
+  # and one is the credential.
+  defp may_record?(token, id) do
+    assert %{status: 200, checks: %{^id => may?}} =
+             api(token, :post, @checks, %{people: [id], capabilities: [@record]})
+
+    may?
+  end
+
+  # A clerk, who may record an entry, and an auditor, who may not, each joined, named and bound
+  # their role in `own-people`; and a stranger, joined, named and bound nothing there.
+  defp own_people(own) do
+    run = System.system_time(:millisecond)
+
+    %{"clerk" => _, "auditor" => _, "stranger" => _} =
+      people = decide("own_people", own, run: run)
+
+    {run, people}
+  end
+
+  @tag evidence: "D-259"
+  test "an application agreed only its own people lists them on each page, and neither the company nor the check",
+       %{own: own} do
+    {run, %{"clerk" => clerk, "auditor" => auditor}} = own_people(own)
+    token = credential(own)
+
+    # The deployment asks for the check too: the people manager agrees to less.
+    assert %{"agreed" => _id} = decide("agree", own, parts: @own)
+    on_exit(fn -> decide("withdraw", own) end)
+
+    assert own_pages(token, run) == {Enum.sort([clerk["id"], auditor["id"]]), 2}
+
+    assert %{status: 403, error: "not_agreed", people: nil} =
+             api(token, :get, "/api/v1/people?in=company")
+
+    # It must say which list, so that it is never given one that it did not mean.
+    assert %{status: 422, error: "invalid", people: nil} = api(token, :get, "/api/v1/people")
+
+    check = %{people: [clerk["id"]], capabilities: [@record]}
+
+    assert %{status: 403, error: "not_agreed", checks: none} = api(token, :post, @checks, check)
+    assert none == %{}
+
+    assert %{status: 403, error: "not_agreed", people: nil} =
+             api(token, :get, "/api/v1/people?in=application&capability=#{@record}")
+  end
+
+  @tag evidence: "D-259"
+  test "a person whose role is taken away is off the next list and may not in the next check, and still has a name by id",
+       %{own: own} do
+    {run, %{"clerk" => clerk, "auditor" => auditor, "stranger" => stranger}} = own_people(own)
+    token = credential(own)
+
+    assert %{"agreed" => _id} = decide("agree", own, parts: @own_checked)
+    on_exit(fn -> decide("withdraw", own) end)
+
+    assert own_pages(token, run, "&capability=#{@record}") == {[clerk["id"]], 1}
+    assert may_record?(token, clerk["id"]) == true
+    assert may_record?(token, auditor["id"]) == false
+    assert may_record?(token, stranger["id"]) == false
+
+    assert %{"unbound" => _id} = decide("unbind", own, binding_id: clerk["binding_id"])
+
+    # The next calls, with the credential it already holds.
+    assert own_pages(token, run) == {[auditor["id"]], 1}
+
+    assert %{status: 200, people: 0} =
+             api(
+               token,
+               :get,
+               "/api/v1/people?in=application&capability=#{@record}&q=own-#{run}-"
+             )
+
+    assert may_record?(token, clerk["id"]) == false
+
+    # A record that names them keeps a name to show.
+    assert %{status: 200, person: named} = api(token, :get, "/api/v1/people/#{clerk["id"]}")
+    assert named == {clerk["id"], true}
+  end
+
+  @tag evidence: "D-259"
+  test "a withdrawn agreement refuses the next list, the next check and the next person by id",
+       %{own: own} do
+    {_run, %{"clerk" => clerk}} = own_people(own)
+    token = credential(own)
+
+    calls = [
+      {:get, "/api/v1/people?in=application", %{}},
+      {:get, "/api/v1/people/#{clerk["id"]}", %{}},
+      {:post, @checks, %{people: [clerk["id"]], capabilities: [@record]}}
+    ]
+
+    statuses = fn ->
+      for {method, path, sent} <- calls, do: api(token, method, path, sent).status
+    end
+
+    assert %{"agreed" => _id} = decide("agree", own, parts: @own_checked)
+    assert statuses.() == [200, 200, 200]
+
+    assert %{"withdrawn" => _id} = decide("withdraw", own)
+    assert statuses.() == [403, 403, 403]
+  end
+
   # D-82: someone bound only an application's role signs in, with the one-time link an
   # invitation makes, and the console shows them nothing of the platform.
   @tag evidence: "D-82"
@@ -311,12 +396,7 @@ defmodule Ehos.Cluster.PeopleDirectoryTest do
        context do
     # The link lives 15 minutes, so it is made here rather than before the module's tests.
     %{"sign_in" => sign_in} =
-      governance_eval!(@script, @marker,
-        action: "clerk",
-        application_id: context.application_id,
-        environment_id: context.environment_id,
-        run: System.system_time(:millisecond)
-      )
+      decide("clerk", context, run: System.system_time(:millisecond))
 
     session = sign_in!(sign_in)
 

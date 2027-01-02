@@ -30,14 +30,15 @@ accepted on 23 December 2026, for [#2689](https://github.com/EmpoweredHouse/eh-o
 | 3 · The list names whose people it holds | ☑ | [#2914](https://github.com/EmpoweredHouse/eh-os/issues/2914), [#2919](https://github.com/EmpoweredHouse/eh-os/pull/2919) |
 | 4 · An application asks what people may do | ☑ | [#2926](https://github.com/EmpoweredHouse/eh-os/issues/2926), [#2932](https://github.com/EmpoweredHouse/eh-os/pull/2932) |
 | 5 · The release, the client and `ehosctl` | ☑ | [#2949](https://github.com/EmpoweredHouse/eh-os/issues/2949), [#2971](https://github.com/EmpoweredHouse/eh-os/pull/2971), [#3025](https://github.com/EmpoweredHouse/eh-os/pull/3025), [#3097](https://github.com/EmpoweredHouse/eh-os/pull/3097), [ehos_contract#849](https://github.com/EmpoweredHouse/ehos_contract/pull/849), [ehos_contract#855](https://github.com/EmpoweredHouse/ehos_contract/pull/855), [ehos-tools#1920](https://github.com/EmpoweredHouse/ehos-tools/pull/1920), [ehos-tools#1992](https://github.com/EmpoweredHouse/ehos-tools/pull/1992) |
-| 6 · The judge | ☐ | |
+| 6 · The judge | ◐ | [#3098](https://github.com/EmpoweredHouse/eh-os/issues/3098) |
 
-**Current:** none. Step 5 ended on 31 December 2026, with EHOS 0.51.0, `ehos_contract_auth` 0.25.0
-and `ehosctl` 0.79.0 released.
+**Current:** step 6, started on 31 December 2026
+([#3098](https://github.com/EmpoweredHouse/eh-os/issues/3098)). Step 5 ended on that day, with EHOS
+0.51.0, `ehos_contract_auth` 0.25.0 and `ehosctl` 0.79.0 released.
 
-**Next:** step 6, on the user's go. CRM's developer had not answered in
-[#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816) when step 5
-ended. An answer that changes the form of `needs.people` needs a new record and a new version
+**Next:** the plan's retro, on the user's go. CRM's developer had not answered in
+[#2689](https://github.com/EmpoweredHouse/eh-os/issues/2689#issuecomment-8001576816) when step 6
+started. An answer that changes the form of `needs.people` needs a new record and a new version
 of `ehos.yaml`: EHOS 0.49.0 carries `ehos.yaml/v9`, and a released version does not change.
 
 Steps 1 to 4 run in order: they change the same files. In step 5, ehos_contract and ehos-tools can

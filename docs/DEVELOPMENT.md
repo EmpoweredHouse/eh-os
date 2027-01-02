@@ -501,6 +501,9 @@ Found while building Stages 3 and 4, each once at least.
   version of the engine that no migration reaches from the database's own, such as the move from
   before its 0.3.0, stops ledger's migration: delete the CloudNativePG cluster `ledger-db` in
   `ledger-staging`, and run `mix ehos.cluster ledger` again.
+- **The people client's dependencies.** `test/apps/people_client`, which
+  `test/cluster/people_client_test.exs` runs, has its own `mix.lock` too, pinned to a release of
+  `ehos_contract_auth`. To move it, do the same there.
 - **The closing test scales EHOS to zero.** It is `async: false` and runs after the async cluster
   tests. If it is interrupted, scale it back:
   `kubectl --context k3d-ehos -n ehos-system scale deployment/ehos-governance --replicas=1`.

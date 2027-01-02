@@ -359,6 +359,8 @@ defmodule Ehos.MixProject do
         # The ledger, which the cluster tests deploy, locks its own versions (#2598). Hex's audit
         # reads the fetched dependencies; `--check-locked` fails rather than change the lock.
         "cmd --cd test/apps/ledger mix do deps.get --check-locked + hex.audit",
+        # So does the released client of the people directory, which people_client_test.exs runs.
+        "cmd --cd test/apps/people_client mix do deps.get --check-locked + hex.audit",
         "dialyzer",
         # D-159: the developer tools' own gate, in their project (tools/ehos_dev/mix.exs).
         "cmd --cd tools/ehos_dev mix check",
