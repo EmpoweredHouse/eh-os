@@ -1,6 +1,6 @@
 # EHOS on a person's computer
 
-Status: in progress · 2026-12-29 · target branch `main`
+Status: done · 2027-01-02 · target branch `main`
 
 ## In short
 
@@ -32,23 +32,17 @@ accepted on 29 December 2026, for [#2893](https://github.com/EmpoweredHouse/eh-o
 | 4 · A server's installation path takes `local` | ☑ | [#3003](https://github.com/EmpoweredHouse/eh-os/issues/3003), [ehos-tools#1918](https://github.com/EmpoweredHouse/ehos-tools/pull/1918) |
 | 5 · `up`, `invite`, `status`, `stop`, `start`, `down` | ☑ | [#3040](https://github.com/EmpoweredHouse/eh-os/issues/3040), [ehos-tools#1956](https://github.com/EmpoweredHouse/ehos-tools/pull/1956) |
 | 6 · `setup`, `push`, `upgrade` and the sign-in | ☑ | [#3045](https://github.com/EmpoweredHouse/eh-os/issues/3045), [ehos-tools#1963](https://github.com/EmpoweredHouse/ehos-tools/pull/1963), [ehos-tools#1971](https://github.com/EmpoweredHouse/ehos-tools/pull/1971), [ehos-tools#1987](https://github.com/EmpoweredHouse/ehos-tools/pull/1987) |
-| 7 · The release, the guide and the judge | ◐ | [#3077](https://github.com/EmpoweredHouse/eh-os/issues/3077) |
+| 7 · The release, the guide and the judge | ☑ | [#3077](https://github.com/EmpoweredHouse/eh-os/issues/3077), [ehos-tools#2003](https://github.com/EmpoweredHouse/ehos-tools/pull/2003), [#3096](https://github.com/EmpoweredHouse/eh-os/pull/3096), [ehos-tools#2019](https://github.com/EmpoweredHouse/ehos-tools/pull/2019), [ehos-tools#2023](https://github.com/EmpoweredHouse/ehos-tools/pull/2023), [#3100](https://github.com/EmpoweredHouse/eh-os/pull/3100) |
 
-**Current:** steps 1 to 6 are done. EHOS 0.51.0 is the first release with `oldest_kubernetes`,
-and `ehos_platform` 0.31.0 has the code of steps 2 and 4. The `ehosctl local` of steps 5 and 6 and
-their changes to `ehos_platform` are on ehos-tools' `main`, with no release yet: the release at the
-end of the plan ships them. The end-to-end job signs in, runs `setup` and `push` and deploys an
-application. Its `upgrade` moves only to the release that runs, since no second release has the
-field. The job also makes a second cluster and kills `up` twice, once the cluster is made and while
-Helm installs EHOS. After the second kill, a next `up` refuses until the killed Helm can no longer
-run. After that time, a next `up` ends the stopped install, restarts what passed its progress
-deadline while it waited, and installs EHOS
-([ehos-tools#1981](https://github.com/EmpoweredHouse/ehos-tools/issues/1981)).
+**Current:** all steps are done. `ehosctl` 0.79.0 ships `ehosctl local`, `ehos_platform` 0.32.0
+has its code, and eh-os pins that `ehos_platform`. Stage 7 of the start guide and
+`docs/local-ehos.md` of ehos-tools use `ehosctl local`. The end-to-end job installs the release of
+EHOS before the newest and upgrades it to the newest: it passed with EHOS 0.51.0 and 0.52.0.
 
-**Next:** step 7 on the user's go. The upgrade from the release before stays unproven until a second
-release of EHOS has `oldest_kubernetes`. Beside the steps,
-[#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a way to start the check of an
-older Kubernetes by hand, before a release needs it.
+**Still unproven:** the second part of the judge, the reader test of `docs/website/reader-test.md`
+on macOS and on Linux, on a computer that never had EHOS. The user chose to run it later, after the
+step closed. Beside the steps, [#3000](https://github.com/EmpoweredHouse/eh-os/issues/3000) adds a
+way to start the check of an older Kubernetes by hand, before a release needs it.
 
 Steps 1 and 2 can run at the same time: they are in two repositories. After step 2, steps 3 and 4
 can run at the same time, for the same reason. Steps 5, 6 and 7 run in order. Step 5 also needs the
