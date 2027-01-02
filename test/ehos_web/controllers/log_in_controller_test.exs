@@ -42,6 +42,17 @@ defmodule EhosWeb.LogInControllerTest do
   end
 
   describe "person login - password" do
+    test "asks with its two buttons whether the person stays signed in", %{conn: conn} do
+      lv = open_page(conn, ~p"/people/log-in")
+
+      buttons =
+        lv.document
+        |> LazyHTML.query("#login_form_password button")
+        |> Enum.map(&{&1 |> LazyHTML.text() |> String.trim(), LazyHTML.attribute(&1, "value")})
+
+      assert buttons == [{"Sign in →", ["true"]}, {"Sign in only this time", []}]
+    end
+
     test "redirects if person logs in with valid credentials", %{conn: conn} do
       person = person_fixture() |> set_password()
 

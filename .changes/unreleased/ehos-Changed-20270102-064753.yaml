@@ -1,0 +1,7 @@
+project: ehos
+kind: Changed
+body: The primary password button on the log-in page says "Sign in", as the primary passkey button says "Sign in with a passkey". The button still keeps the person signed in.
+time: 2027-01-02T06:47:53.991499+01:00
+custom:
+    Breaking: "No"
+    Issue: EmpoweredHouse/eh-os#3084

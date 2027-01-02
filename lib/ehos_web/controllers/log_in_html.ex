@@ -207,8 +207,10 @@ defmodule EhosWeb.LogInHTML do
             autocomplete="current-password"
             spellcheck="false"
           />
+          <%!-- #3084: the primary button stays signed in, the default, and says only what it is,
+          as the passkey's does. --%>
           <.button class="btn btn-primary w-full" name={@form[:remember_me].name} value="true">
-            Sign in and stay signed in <span aria-hidden="true">→</span>
+            Sign in <span aria-hidden="true">→</span>
           </.button>
           <.button class="btn btn-secondary w-full mt-2">
             Sign in only this time
