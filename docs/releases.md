@@ -424,8 +424,8 @@ of eh-os or copies a digest from CI.
 
 ### The oldest Kubernetes
 
-`ehosctl local` runs a released EHOS in a k3d cluster on a person's computer. It is not
-released yet: [#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893) adds it. k3d
+`ehosctl local` runs a released EHOS in a k3d cluster on a person's computer, from `ehosctl`
+0.79.0. k3d
 cannot move a cluster to another version of Kubernetes. So each release of EHOS names the oldest
 Kubernetes that a local cluster may run for it, in `oldest_kubernetes`. `ehosctl` refuses to
 upgrade an older cluster, and changes nothing there.

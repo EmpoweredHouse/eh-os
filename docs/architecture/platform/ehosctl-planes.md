@@ -45,7 +45,7 @@ and no command of it reads or writes an application's data
 The platform plane also makes and removes an EHOS on the person's own computer. For that it needs
 the computer's Docker and no account of a provider
 ([D-268](../../adr/0268-ehosctl-local-runs-a-released-ehos-in-a-k3d-cluster-of-its-own-on-a-person-s-computer-with-the-code-that-mix-ehos-cluster-uses.md)).
-That part is not built yet ([#2893](https://github.com/EmpoweredHouse/eh-os/issues/2893)).
+`ehosctl local` makes it, from `ehosctl` 0.79.0 ([its page](https://github.com/EmpoweredHouse/ehos-tools/blob/v0.79.0/packages/ehosctl/docs/commands/local.md)).
 
 The two planes keep their state apart: the governed plane its sign-ins, the platform plane each
 server's state. Installing EHOS hands the governed plane the installation's name, its address and
